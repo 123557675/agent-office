@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme tokens. -->
+    <color name="app_window_bg">#0E141D</color>
+    <color name="app_bar_bg">#121B26</color>
+    <color name="app_accent">#4DA3FF</color>
+    <color name="app_on_accent">#06121F</color>
+    <color name="app_fallback_title">#E7EFF8</color>
+    <color name="app_fallback_detail">#9DB0C4</color>
+    <color name="app_nav_legacy_bg">#121B26</color>
+    <color name="ic_launcher_background">#0B162B</color>
+</resources>

@@ -3,13 +3,17 @@ package com.agentoffice.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.pm.PackageInfo;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -52,8 +56,6 @@ public class MainActivity extends Activity {
     private static final String TAG_BRIDGE = "OfficeBridge";
     private static final String ORIGIN = "https://office.invalid/";
     private static final String AVATAR_PREFIX = ORIGIN + "avatars/";
-    private static final String BG_WINDOW = "#0E141D";
-    private static final String BG_BAR = "#121B26";
     private static final Set<String> AVATARS = new HashSet<>(Arrays.asList(
             "chatgpt.png", "deepseek.png", "doubao.png", "gemini.png", "grok.png", "nono.png",
             "claude.png"));
@@ -65,6 +67,9 @@ public class MainActivity extends Activity {
     private UpdateManager updateManager;
     private final ExecutorService io = Executors.newCachedThreadPool();
     private volatile boolean destroyed = false;
+    private String fallbackTitle;
+    private String fallbackDetail;
+    private boolean fallbackRetry;
 
     public static void installLogSink() {
         Diag.install((level, tag, msg, t) -> {
@@ -84,7 +89,8 @@ public class MainActivity extends Activity {
         installLogSink();
         try {
             Log.i(TAG, "onCreate device=" + Build.MANUFACTURER + " " + Build.MODEL
-                    + " api=" + Build.VERSION.SDK_INT + " release=" + Build.VERSION.RELEASE);
+                    + " api=" + Build.VERSION.SDK_INT + " release=" + Build.VERSION.RELEASE
+                    + " night=" + isNightMode());
         } catch (Throwable ignored) {
         }
 
@@ -96,7 +102,7 @@ public class MainActivity extends Activity {
 
         root = new FrameLayout(this);
         try {
-            root.setBackgroundColor(Color.parseColor(BG_BAR));
+            root.setBackgroundColor(appColor(R.color.app_bar_bg));
         } catch (Throwable ignored) {
         }
         try {
@@ -131,8 +137,33 @@ public class MainActivity extends Activity {
         Log.i(TAG, "onCreate finished");
     }
 
+    private int appColor(int resId) {
+        try {
+            return getColor(resId);
+        } catch (Throwable t) {
+            Log.w(TAG, "color resource failed: " + t.getClass().getSimpleName());
+            return Color.BLACK;
+        }
+    }
+
+    private boolean isNightMode() {
+        try {
+            int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            return mode == Configuration.UI_MODE_NIGHT_YES;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private int dialogThemeRes() {
+        return isNightMode()
+                ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert;
+    }
+
     private void configureWindow() {
         Window window = getWindow();
+        boolean night = isNightMode();
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         if (Build.VERSION.SDK_INT >= 30) {
             // Android 15 (targetSdk 35) enforces edge-to-edge and expects ALWAYS for
@@ -165,18 +196,66 @@ public class MainActivity extends Activity {
             try {
                 WindowInsetsController controller = window.getInsetsController();
                 if (controller != null) {
-                    controller.setSystemBarsAppearance(0,
-                            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                    int lightMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(night ? 0 : lightMask, lightMask);
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "systemBarsAppearance failed: " + t.getClass().getSimpleName());
             }
         } else {
-            window.setStatusBarColor(Color.parseColor(BG_BAR));
-            window.setNavigationBarColor(Color.parseColor(BG_BAR));
-            window.getDecorView().setSystemUiVisibility(0);
+            window.setStatusBarColor(appColor(R.color.app_bar_bg));
+            boolean lightNav = !night && Build.VERSION.SDK_INT >= 27;
+            window.setNavigationBarColor(
+                    !night && Build.VERSION.SDK_INT < 27
+                            ? appColor(R.color.app_nav_legacy_bg)
+                            : appColor(R.color.app_bar_bg));
+            int flags = 0;
+            if (!night) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (lightNav) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
         }
+    }
+
+    private void applyThemeToPage(WebView wv) {
+        if (destroyed || wv == null) return;
+        final String mode = isNightMode() ? "dark" : "light";
+        try {
+            wv.evaluateJavascript(
+                    "(function(){try{if(window.__officeSetTheme)window.__officeSetTheme('" + mode
+                            + "');}catch(e){}})()",
+                    null);
+        } catch (Throwable t) {
+            Log.w(TAG, "theme sync failed: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void applySystemTheme() {
+        try {
+            // Re-apply AppTheme; values-night supplies the dark variant after uiMode changes.
+            setTheme(R.style.AppTheme);
+        } catch (Throwable t) {
+            Log.w(TAG, "setTheme failed: " + t.getClass().getSimpleName());
+        }
+        try {
+            configureWindow();
+        } catch (Throwable t) {
+            Log.w(TAG, "configureWindow failed: " + t.getClass().getSimpleName());
+        }
+        try {
+            if (root != null) root.setBackgroundColor(appColor(R.color.app_bar_bg));
+        } catch (Throwable t) {
+            Log.w(TAG, "root background failed: " + t.getClass().getSimpleName());
+        }
+        try {
+            WebView wv = webView;
+            if (wv != null) wv.setBackgroundColor(appColor(R.color.app_window_bg));
+        } catch (Throwable t) {
+            Log.w(TAG, "webview background failed: " + t.getClass().getSimpleName());
+        }
+        applyThemeToPage(webView);
     }
 
     private void applyRootInsets() {
@@ -275,6 +354,11 @@ public class MainActivity extends Activity {
         runSetting("formData", () -> settings.setSaveFormData(false));
         runSetting("cache", () -> settings.setCacheMode(WebSettings.LOAD_NO_CACHE));
         runSetting("safeBrowsing", () -> settings.setSafeBrowsingEnabled(true));
+        if (Build.VERSION.SDK_INT >= 33) {
+            runSetting("algorithmicDarkening", () -> settings.setAlgorithmicDarkeningAllowed(false));
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            runSetting("forceDark", () -> settings.setForceDark(WebSettings.FORCE_DARK_OFF));
+        }
     }
 
     private static void runSetting(String name, Runnable action) {
@@ -299,7 +383,7 @@ public class MainActivity extends Activity {
             }
 
             WebView wv = new WebView(this);
-            wv.setBackgroundColor(Color.parseColor(BG_WINDOW));
+            wv.setBackgroundColor(appColor(R.color.app_window_bg));
             applyWebSettings(wv);
             try {
                 wv.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -419,6 +503,9 @@ public class MainActivity extends Activity {
 
     private void showFallbackOnUi(final String title, final String detail, final boolean retry) {
         if (destroyed || root == null) return;
+        fallbackTitle = title;
+        fallbackDetail = detail;
+        fallbackRetry = retry;
         try {
             teardownWebView();
         } catch (Throwable ignored) {
@@ -428,13 +515,13 @@ public class MainActivity extends Activity {
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER);
-            box.setBackgroundColor(Color.parseColor(BG_WINDOW));
+            box.setBackgroundColor(appColor(R.color.app_window_bg));
             int pad = dp(28);
             box.setPadding(pad, pad, pad, pad);
 
             TextView titleView = new TextView(this);
             titleView.setText(title);
-            titleView.setTextColor(Color.parseColor("#E7EFF8"));
+            titleView.setTextColor(appColor(R.color.app_fallback_title));
             titleView.setTextSize(20);
             titleView.setTypeface(Typeface.DEFAULT_BOLD);
             titleView.setGravity(Gravity.CENTER);
@@ -442,7 +529,7 @@ public class MainActivity extends Activity {
 
             TextView detailView = new TextView(this);
             detailView.setText(detail);
-            detailView.setTextColor(Color.parseColor("#9DB0C4"));
+            detailView.setTextColor(appColor(R.color.app_fallback_detail));
             detailView.setTextSize(14);
             detailView.setGravity(Gravity.CENTER);
             detailView.setLineSpacing(dp(4), 1f);
@@ -451,10 +538,15 @@ public class MainActivity extends Activity {
             dlp.topMargin = dp(14);
             box.addView(detailView, dlp);
 
+            Context buttonTheme = new ContextThemeWrapper(this, dialogThemeRes());
+            int accentBg = appColor(R.color.app_accent);
+            int onAccent = appColor(R.color.app_on_accent);
             if (retry) {
-                Button retryBtn = new Button(this);
+                Button retryBtn = new Button(buttonTheme);
                 retryBtn.setText("重试");
                 retryBtn.setAllCaps(false);
+                retryBtn.setBackgroundTintList(ColorStateList.valueOf(accentBg));
+                retryBtn.setTextColor(onAccent);
                 retryBtn.setOnClickListener(v -> {
                     try {
                         Log.i(TAG, "retry clicked");
@@ -469,9 +561,10 @@ public class MainActivity extends Activity {
                 box.addView(retryBtn, blp);
             }
 
-            Button exitBtn = new Button(this);
+            Button exitBtn = new Button(buttonTheme);
             exitBtn.setText("退出");
             exitBtn.setAllCaps(false);
+            exitBtn.setTextColor(appColor(R.color.app_fallback_title));
             exitBtn.setOnClickListener(v -> finish());
             LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -703,7 +796,13 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            applyThemeToPage(view);
+        }
+
+        @Override
         public void onPageFinished(WebView view, String url) {
+            applyThemeToPage(view);
             try {
                 Log.i(TAG, "page finished");
             } catch (Throwable ignored) {
@@ -779,7 +878,8 @@ public class MainActivity extends Activity {
                     result.cancel();
                     return true;
                 }
-                new AlertDialog.Builder(MainActivity.this)
+                Context dialogContext = new ContextThemeWrapper(MainActivity.this, dialogThemeRes());
+                new AlertDialog.Builder(dialogContext)
                         .setMessage(message)
                         .setPositiveButton("确定", (dialog, which) -> result.confirm())
                         .setNegativeButton("取消", (dialog, which) -> result.cancel())
@@ -817,6 +917,20 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             Log.w(TAG, "back handling failed: " + t.getClass().getSimpleName());
             finish();
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        try {
+            Log.i(TAG, "onConfigurationChanged night=" + isNightMode());
+            applySystemTheme();
+            if (fallbackView != null && fallbackTitle != null) {
+                showFallbackOnUi(fallbackTitle, fallbackDetail, fallbackRetry);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "onConfigurationChanged failed: " + t.getClass().getSimpleName());
         }
     }
 

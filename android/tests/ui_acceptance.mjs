@@ -151,10 +151,93 @@ async function waitFor(expression, timeout = 10000, label = 'condition') {
   throw new Error(`waitFor timeout (${label}): last=${last}`);
 }
 async function shot(name) {
+  await sleep(200);
   const r = await send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
   const file = path.join(OUT, name);
   fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
   console.log('SHOT ' + name);
+}
+
+
+async function setColorScheme(scheme) {
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  await waitFor(`document.documentElement.getAttribute('data-theme') === ${JSON.stringify(scheme)}`, 3000, 'theme ' + scheme);
+  await sleep(140);
+}
+async function shotPair(base) {
+  await shot(base + '-深色.png');
+  await setColorScheme('light');
+  await shot(base + '-浅色.png');
+  await setColorScheme('dark');
+}
+async function pressEnter() {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+}
+async function auditContrast(selectors) {
+  return await evaluate(`(function(){
+    var selectors = ${JSON.stringify(selectors)};
+    function parse(s) {
+      s = String(s || '').trim().toLowerCase();
+      if (s === 'transparent') return [0,0,0,0];
+      var m = /^rgba?\\(([^)]+)\\)$/.exec(s);
+      if (!m) return [0,0,0,0];
+      var parts = m[1].split(',').map(function(x){ return x.trim(); });
+      return [Number(parts[0]), Number(parts[1]), Number(parts[2]), parts.length > 3 ? Number(parts[3]) : 1];
+    }
+    function over(fg, bg) {
+      var fa = fg[3], ba = bg[3], a = fa + ba * (1 - fa);
+      if (a <= 0) return [0,0,0,0];
+      return [
+        (fg[0]*fa + bg[0]*ba*(1-fa)) / a,
+        (fg[1]*fa + bg[1]*ba*(1-fa)) / a,
+        (fg[2]*fa + bg[2]*ba*(1-fa)) / a,
+        a
+      ];
+    }
+    function lum(c) {
+      function ch(v){ v = v / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+      return 0.2126*ch(c[0]) + 0.7152*ch(c[1]) + 0.0722*ch(c[2]);
+    }
+    function effectiveBg(el) {
+      var chain = [];
+      for (var n = el; n && n.nodeType === 1; n = n.parentElement) chain.push(n);
+      var bg = [0,0,0,0];
+      for (var i = chain.length - 1; i >= 0; i--) {
+        var c = parse(getComputedStyle(chain[i]).backgroundColor);
+        if (c[3] > 0) bg = over(c, bg);
+      }
+      if (bg[3] < 0.999) bg = over(bg, [255,255,255,1]);
+      return bg;
+    }
+    var failures = [], checked = 0;
+    selectors.forEach(function(sel){
+      var els;
+      try { els = Array.prototype.slice.call(document.querySelectorAll(sel)); } catch (e) { return; }
+      els.forEach(function(el){
+        var cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden || Number(cs.opacity) === 0) return;
+        var r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        var tag = el.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !(el.textContent || '').trim()) return;
+        var fg = parse(cs.color);
+        if (fg[3] === 0) return;
+        var bg = effectiveBg(el);
+        var fgSolid = over(fg, bg);
+        var l1 = lum(fgSolid), l2 = lum(bg);
+        if (l1 < l2) { var t = l1; l1 = l2; l2 = t; }
+        var ratio = (l1 + 0.05) / (l2 + 0.05);
+        var disabledLike = !!el.disabled || el.classList.contains('unavailable') || el.closest('.unconfigured') || Number(cs.opacity) < 0.9;
+        var min = disabledLike ? 3.0 : 4.5;
+        checked++;
+        if (ratio < min) {
+          failures.push({ sel: sel, text: (el.textContent || el.value || '').trim().slice(0, 22), ratio: Math.round(ratio * 100) / 100, min: min, color: cs.color, bg: 'rgb(' + Math.round(bg[0]) + ',' + Math.round(bg[1]) + ',' + Math.round(bg[2]) + ')' });
+        }
+      });
+    });
+    return { checked: checked, failures: failures };
+  })()`);
 }
 
 async function longPressSelector(selector, index = 0, holdMs = 650) {
@@ -228,6 +311,7 @@ async function main() {
   await send('Emulation.setUserAgentOverride', {
     userAgent: 'Mozilla/5.0 (Linux; Android 15; 24129PN74C Build/AQ3A.240812.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'
   });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
 
   const loaded = once('Page.loadEventFired');
   await send('Page.navigate', { url: `http://127.0.0.1:${webPort}/office.html` });
@@ -238,6 +322,85 @@ async function main() {
   await waitFor(`document.getElementById('hostName').textContent === 'Gemini'`, 3000, 'default host');
   await sleep(350);
 
+  // ---------- static theme / token / native checks ----------
+  const htmlText = fs.readFileSync(path.join(PROJ, 'assets', 'office.html'), 'utf8');
+  const styleText = htmlText.slice(htmlText.indexOf('<style>') + 7, htmlText.indexOf('</style>'));
+  const darkBlock = (styleText.match(/:root\s*\{([^}]*)\}/) || [, ''])[1];
+  const lightBlock = (styleText.match(/html\[data-theme="light"\]\s*\{([^}]*)\}/) || [, ''])[1];
+  const mediaBlock = (styleText.match(/@media \(prefers-color-scheme: light\)\s*\{[\s\S]*?:root:not\(\[data-theme="dark"\]\)\s*\{([^}]*)\}/) || [, ''])[1];
+  const tokenNames = block => Array.from(block.matchAll(/--(c-[a-z0-9-]+)\s*:/g)).map(m => m[1]);
+  const darkTokens = tokenNames(darkBlock), lightTokens = tokenNames(lightBlock), mediaTokens = tokenNames(mediaBlock);
+  const sameTokens = darkTokens.length > 80 && darkTokens.length === lightTokens.length && lightTokens.length === mediaTokens.length && darkTokens.every(t => lightTokens.includes(t)) && lightTokens.every(t => mediaTokens.includes(t));
+  check('two complete theme token sets (dark/light + system media query)', sameTokens && /color-scheme:\s*dark/.test(darkBlock) && /color-scheme:\s*light/.test(lightBlock) && /color-scheme:\s*light/.test(mediaBlock), `dark=${darkTokens.length} light=${lightTokens.length} media=${mediaTokens.length}`);
+  let cssStripped = styleText.replace(/:root\s*\{[^}]*\}/, '').replace(/html\[data-theme="light"\]\s*\{[^}]*\}/, '').replace(/@media \(prefers-color-scheme: light\)\s*\{[\s\S]*?\n    \}/, '');
+
+  const usedTokens = Array.from(new Set(Array.from(htmlText.matchAll(/var\(--(c-[a-z0-9-]+)\)/g)).map(m => m[1])));
+  const missingTokens = usedTokens.filter(t => !darkTokens.includes(t) || !lightTokens.includes(t));
+  check('all color tokens used by CSS/JS are defined in both themes', usedTokens.length > 100 && missingTokens.length === 0, missingTokens.join(','));
+  const cssColorLeft = cssStripped.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) || [];
+  const outsideStyle = htmlText.slice(0, htmlText.indexOf('<style>')) + htmlText.slice(htmlText.indexOf('</style>') + 8);
+  const jsColorLeft = outsideStyle.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) || [];
+  check('page CSS/JS has no hardcoded color literals outside token blocks', cssColorLeft.length === 0 && jsColorLeft.length === 0, `css=${cssColorLeft.join(',')} js=${jsColorLeft.join(',')}`);
+  check('meta color-scheme and light media query present', /<meta name="color-scheme" content="light dark">/.test(htmlText) && /prefers-color-scheme: light/.test(styleText));
+  check('mobile input placeholder reflects Enter-newline behavior', htmlText.includes('placeholder="说点什么…（回车换行）"') && !htmlText.includes('Enter 发送'));
+
+  const readProj = rel => fs.readFileSync(path.join(PROJ, rel), 'utf8');
+  const lightColors = readProj('res/values/colors.xml'), nightColors = readProj('res/values-night/colors.xml');
+  const colorNames = xml => Array.from(xml.matchAll(/<color name="([^"]+)"/g)).map(m => m[1]).sort();
+  const lightStyle = readProj('res/values/styles.xml'), nightStyle = readProj('res/values-night/styles.xml');
+  const lightStyleV30 = readProj('res/values-v30/styles.xml'), nightStyleV30 = readProj('res/values-night-v30/styles.xml');
+  const mainJava = readProj('src/com/agentoffice/app/MainActivity.java');
+  check('native day/night color tokens mirror each other', JSON.stringify(colorNames(lightColors)) === JSON.stringify(colorNames(nightColors)) && lightColors.includes('#F3F6FA') && nightColors.includes('#0E141D') && lightColors.includes('#1F6FEB') && nightColors.includes('#4DA3FF'));
+  check('native light/dark themes and cutout variants are configured', lightStyle.includes('Theme.Material.Light.NoActionBar') && lightStyle.includes('windowLightStatusBar">true') && nightStyle.includes('Theme.Material.NoActionBar') && !nightStyle.includes('Theme.Material.Light.NoActionBar') && nightStyle.includes('windowLightStatusBar">false') && lightStyleV30.includes('Theme.Material.Light.NoActionBar') && lightStyleV30.includes('>always<') && nightStyleV30.includes('Theme.Material.NoActionBar') && nightStyleV30.includes('>always<'));
+  check('MainActivity follows system uiMode live without hardcoded colors', mainJava.includes('onConfigurationChanged(Configuration') && mainJava.includes('applySystemTheme()') && mainJava.includes('__officeSetTheme') && mainJava.includes('Theme_Material_Light_Dialog_Alert') && mainJava.includes('Theme_Material_Dialog_Alert') && mainJava.includes('algorithmicDarkening') && !/#[0-9a-fA-F]{6}\b/.test(mainJava));
+
+  check('cold start follows system dark theme', await evaluate(`document.documentElement.getAttribute('data-theme') === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(14, 20, 29)'`));
+  check('no manual theme toggle added', await evaluate(`Array.from(document.querySelectorAll('button')).every(function(b){ return !/主题切换|白天模式|夜间模式|深色模式|浅色模式|切换主题/.test((b.textContent||'') + ' ' + (b.getAttribute('aria-label')||'')); })`));
+
+  // live system theme switch (no reload, state preserved)
+  await evaluate(`window.__themeMarker = 4242; true;`);
+  const rowsBeforeThemeSwitch = await evaluate(`document.querySelectorAll('#messageList .msg-row').length`);
+  await setColorScheme('light');
+  const lightCheck = await evaluate(`(function(){ var cs=getComputedStyle(document.documentElement); return { theme:document.documentElement.getAttribute('data-theme'), marker:window.__themeMarker, bg:getComputedStyle(document.body).backgroundColor, appBg:getComputedStyle(document.getElementById('app')).backgroundColor, text:cs.getPropertyValue('--c-text').trim(), accent:cs.getPropertyValue('--c-accent').trim(), rows:document.querySelectorAll('#messageList .msg-row').length }; })()`);
+  check('live switch to light updates tokens without reload', lightCheck.theme === 'light' && lightCheck.marker === 4242 && lightCheck.bg === 'rgb(243, 246, 250)' && lightCheck.appBg === 'rgb(243, 246, 250)' && lightCheck.text.toUpperCase() === '#17212E' && lightCheck.accent.toUpperCase() === '#1F6FEB' && lightCheck.rows === rowsBeforeThemeSwitch, JSON.stringify(lightCheck));
+  await setColorScheme('dark');
+  check('live switch back to dark without reload', await evaluate(`document.documentElement.getAttribute('data-theme') === 'dark' && window.__themeMarker === 4242 && getComputedStyle(document.body).backgroundColor === 'rgb(14, 20, 29)' && getComputedStyle(document.documentElement).getPropertyValue('--c-text').trim().toUpperCase() === '#E7EFF8'`));
+
+  // ---------- Enter newline / three-state send button ----------
+  check('send button initial empty state', await evaluate(`(function(){var b=document.getElementById('sendBtn');return b.disabled===true && b.dataset.state==='empty' && b.textContent.trim()==='请输入内容' && b.classList.contains('is-empty');})()`));
+  await evaluate(`(function(){var i=document.getElementById('messageInput'); i.value='   \\n\\t\\u3000  '; i.dispatchEvent(new Event('input',{bubbles:true})); return true;})()`);
+  check('whitespace-only input keeps send disabled', await evaluate(`(function(){var b=document.getElementById('sendBtn');return document.getElementById('messageInput').value.trim()==='' && b.disabled===true && b.dataset.state==='empty' && b.textContent.trim()==='请输入内容' && document.querySelectorAll('#messageList .msg-row').length===0;})()`));
+  await evaluate(`(function(){var i=document.getElementById('messageInput'); i.value='第一行'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); i.dispatchEvent(new Event('input',{bubbles:true})); return true;})()`);
+  check('send ready state with content', await evaluate(`(function(){var b=document.getElementById('sendBtn');return b.disabled===false && b.dataset.state==='ready' && b.textContent.trim()==='发送' && !b.classList.contains('is-empty');})()`));
+  await pressEnter();
+  await send('Input.insertText', { text: '第二行' });
+  await sleep(120);
+  const enterState = await evaluate(`(function(){var i=document.getElementById('messageInput');return {value:i.value, rows:document.querySelectorAll('#messageList .msg-row').length, waiting:document.getElementById('waiting').hidden, state:document.getElementById('sendBtn').dataset.state, disabled:document.getElementById('sendBtn').disabled};})()`);
+  check('Enter inserts newline and does not send', enterState.value === '第一行\n第二行' && enterState.rows === 0 && enterState.waiting === true && enterState.state === 'ready' && enterState.disabled === false, JSON.stringify(enterState));
+  const compState = await evaluate(`(function(){
+    var i=document.getElementById('messageInput'); i.focus();
+    i.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));
+    var ev = new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:229,which:229,isComposing:true,bubbles:true,cancelable:true});
+    i.dispatchEvent(ev);
+    var after = {prevented:ev.defaultPrevented, rows:document.querySelectorAll('#messageList .msg-row').length, value:i.value, state:document.getElementById('sendBtn').dataset.state};
+    i.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'第二行'}));
+    return after;
+  })()`);
+  check('IME composing Enter does not send', compState.prevented === false && compState.rows === 0 && compState.value === '第一行\n第二行' && compState.state === 'ready', JSON.stringify(compState));
+  await evaluate(`(function(){var i=document.getElementById('messageInput'); i.value=''; i.dispatchEvent(new Event('input',{bubbles:true})); return true;})()`);
+  check('clearing input returns empty disabled state', await evaluate(`document.getElementById('sendBtn').disabled===true && document.getElementById('sendBtn').dataset.state==='empty' && document.getElementById('sendBtn').textContent.trim()==='请输入内容'`));
+  const longTextState = await evaluate(`(function(){
+    var i=document.getElementById('messageInput');
+    i.value=Array.from({length:24},function(_,k){return '长文本第'+(k+1)+'行';}).join('\\n');
+    i.dispatchEvent(new Event('input',{bubbles:true}));
+    var cs=getComputedStyle(i);
+    var out={clientHeight:i.clientHeight, scrollHeight:i.scrollHeight, maxHeight:cs.maxHeight, overflowY:cs.overflowY, state:document.getElementById('sendBtn').dataset.state};
+    i.value=''; i.dispatchEvent(new Event('input',{bubbles:true}));
+    return out;
+  })()`);
+  check('long text scrolls inside capped textarea', longTextState.clientHeight <= 120 && longTextState.scrollHeight > longTextState.clientHeight && longTextState.maxHeight === '120px' && (longTextState.overflowY === 'auto' || longTextState.overflowY === 'scroll') && longTextState.state === 'ready', JSON.stringify(longTextState));
+  check('no stop-generation button added', await evaluate(`(function(){var bs=Array.from(document.querySelectorAll('.composer button'));return bs.length===2 && bs.some(function(b){return b.id==='sendBtn';}) && bs.every(function(b){return !/停止/.test(b.textContent||'');});})()`));
+
   const layout = await evaluate(`(function(){
     var app=document.getElementById('app').getBoundingClientRect();
     var l=document.getElementById('messageList').getBoundingClientRect();
@@ -247,7 +410,7 @@ async function main() {
   check('mobile viewport 393 CSS px', layout.w === 393, JSON.stringify(layout));
   check('empty chat initial state', await evaluate(`!!document.querySelector('#messageList .empty-state') && document.querySelectorAll('#messageList .msg-row').length === 0`));
   check('chat and status are separate full views', await evaluate(`!document.getElementById('viewChat').hidden && document.getElementById('viewStatus').hidden`));
-  await shot('01-群聊页.png');
+  await shotPair('01-群聊页');
 
   // open status page and configure seats through the real UI
   await evaluate(`document.getElementById('openStatusBtn').click(); true;`);
@@ -275,10 +438,10 @@ async function main() {
   check('Claude host pill disabled before key', await evaluate(`document.querySelector('#hostPills [data-host-id="claude"]').disabled === true`));
 
   // Update card: version from native, check update, download error handling (mock bridge)
-  check('update card visible on Android bridge with version', await evaluate(`(function(){return !document.getElementById('updateCard').hidden && document.getElementById('appVersion').textContent === 'v1.1.1' && document.getElementById('versionNote').textContent === '智能体办公室 · v1.1.1';})()`));
+  check('update card visible on Android bridge with version', await evaluate(`(function(){return !document.getElementById('updateCard').hidden && document.getElementById('appVersion').textContent === 'v1.2.0' && document.getElementById('versionNote').textContent === '智能体办公室 · v1.2.0';})()`));
   await evaluate(`document.getElementById('checkUpdateBtn').click(); true;`);
   await waitFor(`document.getElementById('updateStatus').textContent.indexOf('发现新版本 v9.9.9') >= 0 && !document.getElementById('downloadUpdateBtn').hidden && !document.getElementById('checkUpdateBtn').disabled`, 5000, 'update found');
-  check('update found shows latest version and download button', await evaluate(`document.getElementById('downloadUpdateBtn').textContent === '下载并安装 v9.9.9' && document.getElementById('updateStatus').textContent.indexOf('当前 v1.1.1') >= 0`));
+  check('update found shows latest version and download button', await evaluate(`document.getElementById('downloadUpdateBtn').textContent === '下载并安装 v9.9.9' && document.getElementById('updateStatus').textContent.indexOf('当前 v1.2.0') >= 0`));
   await evaluate(`document.getElementById('downloadUpdateBtn').click(); true;`);
   await waitFor(`document.getElementById('updateStatus').textContent.indexOf('测试环境不下载 APK') >= 0 && !document.getElementById('downloadUpdateBtn').disabled`, 5000, 'download error shown');
   check('download failure shows message without crash', await evaluate(`document.getElementById('updateStatus').classList.contains('warn') && document.getElementById('updateStatus').textContent === '测试环境不下载 APK'`));
@@ -287,7 +450,7 @@ async function main() {
   await sleep(200);
   await evaluate(`(function(){var s=document.getElementById('statusScroll'); var el=document.querySelector('[data-seat-card="claude"]'); s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - 12; return true;})()`);
   await sleep(350);
-  await shot('03b-Claude与检查更新.png');
+  await shotPair('03b-Claude与检查更新');
   await evaluate(`document.getElementById('statusScroll').scrollTop = 0; true;`);
   await sleep(250);
 
@@ -314,25 +477,28 @@ async function main() {
   check('turn order includes all six seats with Nono host', orderText.replace(/\s+/g, ' ').indexOf('诺诺 开场 → ChatGPT → Gemini → Grok → 豆包 → DeepSeek → 诺诺 总结') >= 0, orderText);
   await evaluate(`document.getElementById('statusScroll').scrollTop = 0; true;`);
   await sleep(350);
-  await shot('02-状态页-上.png');
+  await shotPair('02-状态页-上');
 
   // mid API screenshot (Nono clone card + last seats)
   await evaluate(`(function(){ var s=document.getElementById('statusScroll'); var el=document.querySelector('.seat-card.nono'); s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - 90; return true; })()`);
   await sleep(350);
-  await shot('03-状态页-API与诺诺.png');
+  await shotPair('03-状态页-API与诺诺');
 
   await evaluate(`(function(){ var s=document.getElementById('statusScroll'); s.scrollTop = s.scrollHeight; return true; })()`);
   await sleep(350);
-  await shot('04-状态页-下.png');
+  await shotPair('04-状态页-下');
 
   // back to chat and run a real casual round
   await evaluate(`document.getElementById('closeStatusBtn').click(); true;`);
   await waitFor(`!document.getElementById('viewChat').hidden && document.getElementById('viewStatus').hidden`, 3000, 'chat view restored');
   const question1 = '我们决定下周三办部门分享会，30 分钟；请记住：回答时先说结论。帮我们定个主题和提纲。';
   await evaluate(`(function(){ var i=document.getElementById('messageInput'); i.value=${JSON.stringify(question1)}; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
-  check('send enabled with text', await evaluate(`!document.getElementById('sendBtn').disabled`));
+  check('send enabled with text and ready label', await evaluate(`(function(){var b=document.getElementById('sendBtn');return !b.disabled && b.dataset.state==='ready' && b.textContent.trim()==='发送';})()`));
   await evaluate(`document.getElementById('sendBtn').click(); true;`);
-  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 8 && document.getElementById('sendBtn').textContent === '发送' && document.getElementById('waiting').hidden`, 20000, 'casual round finish');
+  await waitFor(`document.getElementById('sendBtn').dataset.state === 'busy' && document.getElementById('sendBtn').disabled === true && document.getElementById('sendBtn').textContent.trim() === '等待回复…'`, 3000, 'busy state');
+  check('send button busy state disables and labels waiting', await evaluate(`(function(){var b=document.getElementById('sendBtn');return b.disabled===true && b.dataset.state==='busy' && b.textContent.trim()==='等待回复…' && b.classList.contains('is-busy');})()`));
+  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 8 && document.getElementById('sendBtn').dataset.state === 'empty' && document.getElementById('waiting').hidden`, 20000, 'casual round finish');
+  check('send button returns to empty disabled state after round', await evaluate(`(function(){var b=document.getElementById('sendBtn');return b.disabled===true && b.dataset.state==='empty' && b.textContent.trim()==='请输入内容';})()`));
   const casualState = await evaluate(`(function(){
     return {
       rows: document.querySelectorAll('#messageList .msg-row').length,
@@ -382,12 +548,13 @@ async function main() {
   const noteCount = await evaluate(`document.getElementById('noteCount').textContent`);
   check('shared notebook auto-extracted notes', /^[1-9]/.test(noteCount), noteCount);
 
+  await waitFor(`!document.querySelector('.bubble-copy-toast') || !document.querySelector('.bubble-copy-toast').classList.contains('show')`, 3000, 'copy toast hidden');
   await evaluate(`document.getElementById('messageList').scrollTop = 0; true;`);
   await sleep(350);
-  await shot('05-真跑一轮-上.png');
+  await shotPair('05-真跑一轮-上');
   await evaluate(`(function(){ var l=document.getElementById('messageList'); l.scrollTop=l.scrollHeight; return true; })()`);
   await sleep(350);
-  await shot('06-真跑一轮-下.png');
+  await shotPair('06-真跑一轮-下');
 
   // serious round
   await evaluate(`document.getElementById('seriousToggle').click(); true;`);
@@ -398,7 +565,7 @@ async function main() {
   const question2 = '把分享会提纲按 30 分钟排细一点，给出完整定版。';
   await evaluate(`(function(){ var i=document.getElementById('messageInput'); i.value=${JSON.stringify(question2)}; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
   await evaluate(`document.getElementById('sendBtn').click(); true;`);
-  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 16 && document.getElementById('sendBtn').textContent === '发送' && document.getElementById('waiting').hidden`, 25000, 'serious round finish');
+  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 16 && document.getElementById('sendBtn').dataset.state === 'empty' && document.getElementById('waiting').hidden`, 25000, 'serious round finish');
   const seriousState = await evaluate(`(function(){
     var duty=Array.from(document.querySelectorAll('#messageList .badge-duty')).map(function(x){return x.textContent;});
     return {
@@ -420,10 +587,10 @@ async function main() {
     l.scrollTop += el.getBoundingClientRect().top - l.getBoundingClientRect().top - 10; return true;
   })()`);
   await sleep(350);
-  await shot('07-认真模式-上.png');
+  await shotPair('07-认真模式-上');
   await evaluate(`(function(){ var l=document.getElementById('messageList'); l.scrollTop=l.scrollHeight; return true; })()`);
   await sleep(350);
-  await shot('08-认真模式-定版.png');
+  await shotPair('08-认真模式-定版');
 
   // persistence + no key in localStorage
   const lsCheck = await evaluate(`(function(){
@@ -439,6 +606,7 @@ async function main() {
   check('localStorage has chat state but no API keys', lsCheck.len > 1000 && !lsCheck.hasChatKey && !lsCheck.hasGemKey && !lsCheck.hasPlainKeyField, JSON.stringify(lsCheck));
   check('localStorage persists messages', lsCheck.hasMessages);
 
+  await setColorScheme('light');
   const reloaded = once('Page.loadEventFired');
   await send('Page.reload', { ignoreCache: true });
   await reloaded;
@@ -460,6 +628,8 @@ async function main() {
       claudeGuest: document.querySelector('[data-seat-card="claude"] [data-guest]').getAttribute('aria-checked')
     };
   })()`);
+  const coldLight = await evaluate(`(function(){ return { theme: document.documentElement.getAttribute('data-theme'), bg: getComputedStyle(document.body).backgroundColor, bar: getComputedStyle(document.documentElement).getPropertyValue('--c-bg-bar').trim().toUpperCase() }; })()`);
+  check('cold start after reload reads system light theme', coldLight.theme === 'light' && coldLight.bg === 'rgb(243, 246, 250)' && coldLight.bar === '#FFFFFF', JSON.stringify(coldLight));
   check('reload restores host/Nono, serious mode, messages, notes', afterReload.host === '诺诺（非本人）' && afterReload.serious === 'true' && afterReload.banner === true && afterReload.rows === 16 && /^[1-9]/.test(afterReload.notes), JSON.stringify(afterReload));
   check('reload restores API config as masked only', afterReload.keyValue === '' && afterReload.keyPlaceholder.indexOf('••••') === 0 && afterReload.claudeKeyPlaceholder.indexOf('••••') === 0 && afterReload.claudeModel === 'claude-opus-4-8' && afterReload.okBadges === 6 && afterReload.guest === 'true' && afterReload.claudeGuest === 'false', JSON.stringify(afterReload));
 
@@ -470,7 +640,9 @@ async function main() {
   await sleep(350);
   const noteFacts = await evaluate(`Array.from(document.querySelectorAll('#noteList .memo-fact')).map(function(x){return x.textContent;})`);
   check('shared notebook notes restored after reload', noteFacts.length >= 2 && noteFacts.join(' | ').indexOf('先说结论') >= 0, JSON.stringify(noteFacts));
-  await shot('09-共享笔记本-重启后.png');
+  await shot('09-共享笔记本-浅色.png');
+  await setColorScheme('dark');
+  await shot('09-共享笔记本-深色.png');
 
   // ---------- Claude invited: host in casual round ----------
   await evaluate(`document.querySelector('[data-seat-card="claude"] [data-guest]').click(); true;`);
@@ -485,7 +657,7 @@ async function main() {
   if (seriousNow) await evaluate(`document.getElementById('seriousToggle').click(); true;`);
   await evaluate(`(function(){ var i=document.getElementById('messageInput'); i.value='Claude 当主持试一轮：分享会怎么排？'; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
   await evaluate(`document.getElementById('sendBtn').click(); true;`);
-  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 24 && document.getElementById('sendBtn').textContent === '发送' && document.getElementById('waiting').hidden`, 25000, 'claude host casual round finish');
+  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 24 && document.getElementById('sendBtn').dataset.state === 'empty' && document.getElementById('waiting').hidden`, 25000, 'claude host casual round finish');
   const claudeHostState = await evaluate(`(function(){
     var rows=Array.from(document.querySelectorAll('#messageList .msg-row'));
     var round=rows.slice(16);
@@ -527,7 +699,7 @@ async function main() {
   await waitFor(`document.getElementById('seriousToggle').getAttribute('aria-checked') === 'true' && document.getElementById('seriousBanner').hidden === false`, 3000, 'serious on for claude writer');
   await evaluate(`(function(){ var i=document.getElementById('messageInput'); i.value='请按认真模式把分享会提纲写细。'; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
   await evaluate(`document.getElementById('sendBtn').click(); true;`);
-  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 28 && document.getElementById('sendBtn').textContent === '发送' && document.getElementById('waiting').hidden`, 25000, 'claude writer serious round finish');
+  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 28 && document.getElementById('sendBtn').dataset.state === 'empty' && document.getElementById('waiting').hidden`, 25000, 'claude writer serious round finish');
   const claudeWriterState = await evaluate(`(function(){
     var rows=Array.from(document.querySelectorAll('#messageList .msg-row'));
     var round=rows.slice(24);
@@ -568,12 +740,12 @@ async function main() {
   await longPressSelector('#messageList .msg-row .bubble', claudeRowIdx);
   check('long press Claude bubble shows copy menu', await evaluate(`!document.querySelector('.bubble-copy-menu').hidden`));
   await sleep(150);
-  await shot('10-气泡长按复制菜单.png');
+  await shotPair('10-气泡长按复制菜单');
   await clickCopyMenuAndWait(cc);
   const claudeCopied = await lastCopied();
   check('copy Claude bubble copies entire raw plain text incl code fences', claudeCopied === claudeRaw && claudeCopied.indexOf('```') >= 0 && claudeCopied.indexOf('Claude 主笔初稿') === 0 && await evaluate(`!!document.querySelector('.bubble-copy-toast.show') && document.querySelector('.bubble-copy-toast').textContent.trim() === '已复制'`), JSON.stringify({len: claudeCopied.length, head: claudeCopied.slice(0, 24)}));
   await sleep(120);
-  await shot('11-已复制提示.png');
+  await shotPair('11-已复制提示');
 
   // ---------- error bubble copy ----------
   await evaluate(`document.getElementById('openStatusBtn').click(); true;`);
@@ -583,7 +755,8 @@ async function main() {
   await waitFor(`!document.getElementById('viewChat').hidden`, 3000, 'chat view for error test');
   await evaluate(`(function(){ var i=document.getElementById('messageInput'); i.value='触发报错气泡复制测试'; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
   await evaluate(`document.getElementById('sendBtn').click(); true;`);
-  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 31 && document.querySelectorAll('#messageList .msg-row[data-kind="error"]').length === 1 && document.getElementById('sendBtn').textContent === '发送' && document.getElementById('waiting').hidden`, 25000, 'error round finish');
+  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 31 && document.querySelectorAll('#messageList .msg-row[data-kind="error"]').length === 1 && document.getElementById('sendBtn').dataset.state === 'blocked' && document.getElementById('waiting').hidden`, 25000, 'error round finish');
+  check('send button blocked state after error round', await evaluate(`(function(){var b=document.getElementById('sendBtn');return b.disabled===true && b.dataset.state==='blocked' && b.textContent.trim()==='请先重试' && b.classList.contains('is-blocked');})()`));
   const errRaw = await evaluate(`document.querySelector('#messageList .msg-row[data-kind="error"]').getAttribute('data-msg-text')`);
   check('error bubble carries title + detail plain text', errRaw.indexOf('Key 无效') === 0 && errRaw.indexOf('HTTP 401') > 0 && errRaw.indexOf('\n') > 0, JSON.stringify(errRaw.slice(0, 90)));
   cc = await copiedCount();
@@ -592,6 +765,53 @@ async function main() {
   await clickCopyMenuAndWait(cc);
   const errCopied = await lastCopied();
   check('copy error bubble copies title + detail plain text', errCopied === errRaw && errCopied.indexOf('HTTP 401') > 0 && errCopied.indexOf('\n') > 0, JSON.stringify(errCopied.slice(0, 90)));
+
+  // ---------- light/dark contrast audit across chat, status cards, forms, copy menu & toast ----------
+  const chatSelectors = [
+    'body', '.app-title', '.topbar-sub', '.host-label b', '.topic-label', '.sys-time', '.sys-topic',
+    '.msg-name', '.bubble', '.bubble-me', '.bubble-host', '.bubble-talk', '.bubble-summary', '.bubble-error',
+    '.error-detail', '.badge-host', '.badge-duty', '.badge-summary', '.badge-error', '.nono-badge',
+    '.snippet button', '.mini-btn', '.mini-btn.primary', '.msg-body .mini-btn',
+    '#modeHint', '.serious-label', '#seriousBanner', '.composer', '.chat-input', '.send-btn'
+  ];
+  const statusSelectors = [
+    '.app-title', '.card-title', '.card-desc', '.card-foot', '.host-pill', '.host-pill.unavailable',
+    '.seat-name', '.seat-card.unconfigured .seat-name', '.seat-note', '.guest-wrap',
+    '.key-badge.ok', '.key-badge.miss', '.field-label', '.input', '.field-hint',
+    '.attempt span', '.attempt span.warn', '#nonoStatus', '#nonoStatus.unready', '#order',
+    '.memory-warning', '.memory-warning b', '#noteCount', '.memo', '.memo-fact', '.memo blockquote',
+    '.memo-meta', '#summaryName', '#summaryBody', '.version-note', '.btn-new-topic', '.topic-row',
+    '.topic-name', '.topic-current', '.text-btn', '.mini-btn', '.mini-btn.primary', '.text-btn.danger',
+    '.update-status', '#appVersion'
+  ];
+  for (const scheme of ['light', 'dark']) {
+    await setColorScheme(scheme);
+    const chatAudit = await auditContrast(chatSelectors);
+    check(`chat page contrast readable (${scheme})`, chatAudit.checked >= 15 && chatAudit.failures.length === 0, JSON.stringify({checked: chatAudit.checked, failures: chatAudit.failures.slice(0, 8)}));
+    const ccA = await copiedCount();
+    await longPressSelector('#messageList .msg-row[data-kind="error"] .bubble', 0);
+    await waitFor(`document.querySelector('.bubble-copy-menu') && !document.querySelector('.bubble-copy-menu').hidden`, 3000, 'copy menu for audit');
+    const menuAudit = await auditContrast(['.bubble-copy-menu button']);
+    check(`copy menu contrast readable (${scheme})`, menuAudit.checked >= 1 && menuAudit.failures.length === 0, JSON.stringify(menuAudit.failures));
+    await clickCopyMenuAndWait(ccA);
+    await sleep(240);
+    const toastAudit = await auditContrast(['.bubble-copy-toast']);
+    check(`copy toast contrast readable (${scheme})`, toastAudit.checked >= 1 && toastAudit.failures.length === 0, JSON.stringify(toastAudit.failures));
+  }
+  await setColorScheme('dark');
+  await evaluate(`document.getElementById('openStatusBtn').click(); true;`);
+  await waitFor(`!document.getElementById('viewStatus').hidden`, 3000, 'status view for theme audit');
+  await evaluate(`document.getElementById('checkUpdateBtn').click(); true;`);
+  await waitFor(`document.getElementById('updateStatus').textContent.indexOf('发现新版本 v9.9.9') >= 0`, 5000, 'update status filled for audit');
+  await sleep(200);
+  for (const scheme of ['light', 'dark']) {
+    await setColorScheme(scheme);
+    const statusAudit = await auditContrast(statusSelectors);
+    check(`status page cards/forms contrast readable (${scheme})`, statusAudit.checked >= 20 && statusAudit.failures.length === 0, JSON.stringify({checked: statusAudit.checked, failures: statusAudit.failures.slice(0, 12)}));
+  }
+  await setColorScheme('dark');
+  await evaluate(`document.getElementById('closeStatusBtn').click(); true;`);
+  await waitFor(`!document.getElementById('viewChat').hidden`, 3000, 'chat view after theme audit');
 
   check('no page runtime errors / CSP errors', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 500));
 

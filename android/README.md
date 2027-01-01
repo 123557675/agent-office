@@ -1,19 +1,37 @@
-# 智能体办公室 · Android 端 v1.1.1
+# 智能体办公室 · Android 端 v1.2.0
 
 多 AI 群聊 Android 应用：群聊页 + 状态与设置页，七个 AI 席位（ChatGPT、Gemini、Grok、豆包、DeepSeek、Claude、诺诺克隆主持席），支持闲聊/认真双模式、共享笔记本、Android Keystore 加密保存 Key、GitHub Release 检查更新。
 
 - 包名：`com.agentoffice.app`
-- 当前版本：`1.1.1`（versionCode 4）
+- 当前版本：`1.2.0`（versionCode 5）
 - 更新仓库：`https://github.com/123557675/agent-office`
 - 权限：`INTERNET`、`REQUEST_INSTALL_PACKAGES`（仅用于下载更新 APK 后调起系统安装）
 
-## 本版（v1.1.1）改动
+## 本版（v1.2.0，只改手机端）改动
 
-- 聊天气泡长按弹出「复制整条消息」按钮，复制整条消息的纯文本（含代码块原文/报错详情）；我发的气泡、七席气泡、报错气泡均支持。
-- 复制成功显示轻提示「已复制」；复制失败提示可长按选中文字复制。
-- 保留原生长按选词/拖选复制：取消 WebView 长按拦截，气泡文本允许 `user-select: text`。
-- 长按检测使用 passive 触摸监听，拖动/滚动不会触发复制菜单，不影响滚动与原有代码块一键复制。
-- 版本升至 1.1.1 / versionCode 4，`AndroidManifest.xml` 与 `AppVersion.java` 同步（构建脚本会校验）。
+### 1. 白天模式跟随系统（不新增手动强制开关）
+
+- 页面内置浅/深两套主题 Token（`assets/office.html` 的 `:root` 与 `html[data-theme="light"]` / `@media (prefers-color-scheme: light)`），群聊页、状态页全部卡片/表单/弹窗/Toast 的颜色均从 Token 取；CSS 与页面脚本中除 Token 定义外无硬编码颜色。
+- 默认跟随系统：页面启动脚本在首屏样式生效前读取 `prefers-color-scheme` 设置 `data-theme`，并监听系统主题变化实时更新；原生壳在 `onPageCommitVisible` / `onPageFinished` / `onConfigurationChanged` 调用 `window.__officeSetTheme(...)` 同步系统主题。
+- 原生层：`res/values/` 与 `res/values-night/` 提供浅/深颜色 Token 与 `AppTheme`（含 API 30+ cutout 变体），冷启动窗口背景/WebView 背景与系统一致；`MainActivity` 在 `onConfigurationChanged(uiMode)` 中实时更新窗口背景、状态栏/导航栏图标深浅、WebView 背景与页面主题，不重建页面；原生确认弹窗按当前系统深浅选用 `Theme_Material(_Light)_Dialog_Alert`；WebView 禁用系统强制暗色（`setAlgorithmicDarkeningAllowed(false)` / `FORCE_DARK_OFF`）避免二次改色。
+- 不提供手动主题开关。
+
+### 2. 回车换行 / 发送按钮三态
+
+- 聊天输入框取消回车发送；手机软键盘回车在输入框内插入换行，只有点击「发送」按钮才会发送。
+- 发送按钮三档（`data-state` 与文案可区分）：
+  - 可发送：`发送`（`ready`，可用）；
+  - 无内容（含纯空格/全角空白）：`请输入内容`（`empty`，禁用）；
+  - 等待响应：`等待回复…`（`busy`，禁用）。
+  - 报错后保持桌面端原有“需先重试”轮次逻辑：`请先重试`（`blocked`，禁用），可用报错气泡上的「重试」恢复。
+- 中文输入法组合输入期间（`compositionstart` / `isComposing` / keyCode 229）回车不发送、不阻止默认输入法确认候选行为。
+- 长文本在输入框内滚动（`max-height: 120px; overflow-y: auto`），输入框随内容增高到上限后内部滚动；保留 `adjustResize`、IME/手势栏 insets 适配与底部安全区；未增加停止生成按钮。
+
+### 3. 保持不变
+
+- Key 仅存 Android Keystore AES-256-GCM 加密配置（`SecureConfigStore`），页面/localStorage 不保存 Key。
+- 自定义地址、七席配置、闲聊/认真双模式、轮次调度、共享笔记本与长记忆、检查更新/下载安装、气泡长按复制与代码块一键复制均沿用原逻辑。
+- 未改动桌面端 `scripts/office.desktop.html` 与 `desktop/`。
 
 ## 目录结构
 
@@ -22,22 +40,22 @@ AndroidManifest.xml
 src/com/agentoffice/app/   Java 源码
 assets/office.html         由 scripts/office.desktop.html 经 adapt_office_html.py 生成
 assets/avatars/            7 个头像
-res/                       图标、主题、网络安全配置
+res/                       图标、浅/深主题 Token 与样式、网络安全配置
 scripts/                   build_apk.sh / adapt_office_html.py / office.desktop.html
 tests/                     JVM 后端测试、更新检查测试、UI 验收脚本（sk-test-* 为虚构夹具）
 ```
 
-关键类：`MainActivity`（WebView 壳、桥接、更新/安装）、`OfficeService`（API 调用与配置校验）、`SecureConfigStore`（Android Keystore AES-GCM）、`AppVersion`（版本号与更新接口唯一来源）、`UpdateService`（GitHub Release 检查）、`UpdateManager`（下载 APK 并调起安装）、`UpdateApkProvider`（只读 `content://` 提供 APK）、`OfficeApp`/`Diag`（启动/崩溃日志）。
+关键类：`MainActivity`（WebView 壳、桥接、主题同步、更新/安装）、`OfficeService`（API 调用与配置校验）、`SecureConfigStore`（Android Keystore AES-GCM）、`AppVersion`（版本号与更新接口唯一来源）、`UpdateService`（GitHub Release 检查）、`UpdateManager`（下载 APK 并调起安装）、`UpdateApkProvider`（只读 `content://` 提供 APK）、`OfficeApp`/`Diag`（启动/崩溃日志）。
 
-`scripts/adapt_office_html.py` 是 Android 壳层补丁脚本：保留桌面端核心脚本与契约不变，只注入 `chrome.webview` 桥接垫片、窄屏/触控 CSS、气泡长按复制样式与脚本，以及 `data-msg-text` 纯文本钩子。修改 `scripts/office.desktop.html` 后运行该脚本重新生成 `assets/office.html`。
+`scripts/adapt_office_html.py` 是 Android 壳层补丁脚本：保留桌面端核心脚本与契约不变，做手机端适配——`chrome.webview` 桥接垫片、窄屏/触控 CSS、浅/深主题 Token 替换（含 JS 内联席位色改为 Token 引用）、主题启动/实时同步脚本、回车换行与发送按钮三态、`data-msg-text` 纯文本钩子、长按复制菜单/Toast。修改 `scripts/office.desktop.html` 后运行该脚本重新生成 `assets/office.html`。
 
 ## 版本号管理
 
 版本号只维护在 `src/com/agentoffice/app/AppVersion.java`：
 
 ```java
-public static final String VERSION_NAME = "1.1.1";
-public static final int VERSION_CODE = 4;
+public static final String VERSION_NAME = "1.2.0";
+public static final int VERSION_CODE = 5;
 public static final String GITHUB_REPO = "123557675/agent-office";
 ```
 
@@ -53,7 +71,7 @@ export JAVA_HOME=/path/to/jdk17
 bash scripts/build_apk.sh
 ```
 
-输出：`build/office-android-1.1.1.apk`（v2/v3 签名）。
+输出：`build/office-android-1.2.0.apk`（v2/v3 签名）。
 
 签名密钥库未包含在源码包中；脚本找不到 `scripts/office-release.keystore` 时会自动生成一个本地测试密钥。正式发版请用固定 keystore 并通过环境变量指定：`SIGNING_KEYSTORE`、`SIGNING_STORE_PASS`、`SIGNING_KEY_ALIAS`（或用 `scripts/office-release.keystore` 本地保存，`.gitignore` 已忽略 `*.keystore`）。
 
@@ -81,6 +99,8 @@ java -cp tests/build:tests/lib/json-20240303.jar com.agentoffice.app.UpdateServi
 # UI 验收（需要 Node 22 + Chrome for Testing；用 OFFICE_TOOLCHAIN / CHROME_PATH / JAVA_PATH 指定路径）
 node tests/ui_acceptance.mjs build/screenshots
 ```
+
+UI 验收覆盖：浅/深主题 Token 完整性、无硬编码颜色、冷启动系统主题、实时切换不重启、群聊页/状态页/复制菜单/Toast 对比度审计、回车换行、IME 组合态、发送按钮三态、键盘/长文本滚动、气泡复制、Claude、更新、双模式轮次、共享笔记、持久化等。
 
 ## 安全说明
 

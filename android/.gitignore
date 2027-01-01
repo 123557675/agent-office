@@ -12,6 +12,10 @@ tests/*.txt
 tests/build/
 node_modules/
 
+# python
+__pycache__/
+*.pyc
+
 # IDE / OS
 .idea/
 .vscode/
