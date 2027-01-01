@@ -5,8 +5,8 @@ package com.agentoffice.app;
  * scripts/build_apk.sh verifies AndroidManifest.xml matches these constants.
  */
 public final class AppVersion {
-    public static final String VERSION_NAME = "1.3.0";
-    public static final int VERSION_CODE = 6;
+    public static final String VERSION_NAME = "1.4.0";
+    public static final int VERSION_CODE = 8;
     public static final String GITHUB_REPO = "123557675/agent-office";
     public static final String LATEST_RELEASE_API =
             "https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest";

@@ -438,10 +438,10 @@ async function main() {
   check('Claude host pill disabled before key', await evaluate(`document.querySelector('#hostPills [data-host-id="claude"]').disabled === true`));
 
   // Update card: version from native, check update, download error handling (mock bridge)
-  check('update card visible on Android bridge with version', await evaluate(`(function(){return !document.getElementById('updateCard').hidden && document.getElementById('appVersion').textContent === 'v1.3.0' && document.getElementById('versionNote').textContent === '智能体办公室 · v1.3.0';})()`));
+  check('update card visible on Android bridge with version', await evaluate(`(function(){return !document.getElementById('updateCard').hidden && document.getElementById('appVersion').textContent === 'v1.4.0' && document.getElementById('versionNote').textContent === '智能体办公室 · v1.4.0';})()`));
   await evaluate(`document.getElementById('checkUpdateBtn').click(); true;`);
   await waitFor(`document.getElementById('updateStatus').textContent.indexOf('发现新版本 v9.9.9') >= 0 && !document.getElementById('downloadUpdateBtn').hidden && !document.getElementById('checkUpdateBtn').disabled`, 5000, 'update found');
-  check('update found shows latest version and download button', await evaluate(`document.getElementById('downloadUpdateBtn').textContent === '下载并安装 v9.9.9' && document.getElementById('updateStatus').textContent.indexOf('当前 v1.3.0') >= 0`));
+  check('update found shows latest version and download button', await evaluate(`document.getElementById('downloadUpdateBtn').textContent === '下载并安装 v9.9.9' && document.getElementById('updateStatus').textContent.indexOf('当前 v1.4.0') >= 0`));
   await evaluate(`document.getElementById('downloadUpdateBtn').click(); true;`);
   await waitFor(`document.getElementById('updateStatus').textContent.indexOf('测试环境不下载 APK') >= 0 && !document.getElementById('downloadUpdateBtn').disabled`, 5000, 'download error shown');
   check('download failure shows message without crash', await evaluate(`document.getElementById('updateStatus').classList.contains('warn') && document.getElementById('updateStatus').textContent === '测试环境不下载 APK'`));

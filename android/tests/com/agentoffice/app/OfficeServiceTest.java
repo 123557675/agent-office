@@ -37,9 +37,9 @@ public class OfficeServiceTest {
     }
 
     static class Captured {
-        String path, auth, goog, body;
-        Captured(String path, String auth, String goog, String body) {
-            this.path = path; this.auth = auth; this.goog = goog; this.body = body;
+        String method, path, auth, goog, body;
+        Captured(String method, String path, String auth, String goog, String body) {
+            this.method = method; this.path = path; this.auth = auth; this.goog = goog; this.body = body;
         }
     }
 
@@ -108,7 +108,29 @@ public class OfficeServiceTest {
                 String auth = ex.getRequestHeaders().getFirst("Authorization");
                 String goog = ex.getRequestHeaders().getFirst("x-goog-api-key");
                 String b = body(ex.getRequestBody());
-                captured.add(new Captured(path, auth, goog, b));
+                captured.add(new Captured(ex.getRequestMethod(), path, auth, goog, b));
+
+                if (path.equals("/user/balance")) {
+                    String balToken = auth == null ? "" : auth.replaceFirst("^Bearer ", "");
+                    if ("sk-ds-cny".equals(balToken)) {
+                        respond(ex, 200, "application/json", "{\"is_available\":true,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"110.00\",\"granted_balance\":\"10.00\",\"topped_up_balance\":\"100.00\"}]}");
+                    } else if ("sk-ds-multi".equals(balToken)) {
+                        respond(ex, 200, "application/json", "{\"is_available\":true,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"110.00\"},{\"currency\":\"USD\",\"total_balance\":\"5.5\"}]}");
+                    } else if ("sk-ds-empty".equals(balToken)) {
+                        respond(ex, 200, "application/json", "{\"is_available\":false,\"balance_infos\":[]}");
+                    } else if ("sk-ds-unavailable".equals(balToken)) {
+                        respond(ex, 200, "application/json", "{\"is_available\":false,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"0.00\"}]}");
+                    } else if ("sk-ds-badjson".equals(balToken)) {
+                        respond(ex, 200, "application/json", "not json");
+                    } else if ("sk-ds-401".equals(balToken)) {
+                        respond(ex, 401, "application/json", "{\"error\":{\"message\":\"Authentication Fails\"}}");
+                    } else if ("sk-ds-500".equals(balToken)) {
+                        respond(ex, 500, "text/plain", "server error");
+                    } else {
+                        respond(ex, 200, "application/json", "{\"is_available\":true,\"balance_infos\":[{\"currency\":\"EUR\",\"total_balance\":\"7\"}]}");
+                    }
+                    return;
+                }
 
                 if (path.startsWith("/v1beta/models/")) {
                     if ("sk-gemini-test".equals(goog)) {
@@ -434,8 +456,49 @@ public class OfficeServiceTest {
         JSONObject nonoMissing = send(svc, 98, "nono", "host", false, "x");
         check("nono missing deepseek config error", nonoMissing.optString("text").equals("请先在 DeepSeek 席配置官方 Key 和模型名，再重试。"));
 
+        // ---------- DeepSeek / Doubao balance ----------
+        check("deepseek parse CNY", "CNY 110.00".equals(OfficeService.deepseekAmount(new JSONObject("{\"is_available\":true,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"110.00\",\"granted_balance\":\"10.00\",\"topped_up_balance\":\"100.00\"}]}"))));
+        check("deepseek parse multiple currencies", "CNY 110.00 · USD 5.50".equals(OfficeService.deepseekAmount(new JSONObject("{\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"110.00\"},{\"currency\":\"usd\",\"total_balance\":\"5.5\"}]}"))));
+        check("deepseek parse zero with two decimals", "CNY 0.00".equals(OfficeService.deepseekAmount(new JSONObject("{\"is_available\":false,\"balance_infos\":[{\"currency\":\"CNY\",\"total_balance\":\"0\"}]}"))));
+        check("deepseek parse unknown on error/empty", "未知".equals(OfficeService.deepseekAmount(new JSONObject("{\"error\":{\"message\":\"bad\"}}"))) && "未知".equals(OfficeService.deepseekAmount(new JSONObject("{}"))) && "未知".equals(OfficeService.deepseekAmount(new JSONObject("{\"balance_infos\":[]}"))) && "未知".equals(OfficeService.deepseekAmount(null)));
+        check("deepseek parse skips invalid entries", "USD 1.25".equals(OfficeService.deepseekAmount(new JSONObject("{\"balance_infos\":[{\"currency\":\"人民币\",\"total_balance\":\"9\"},{\"currency\":\"CNY\",\"total_balance\":\"abc\"},{\"currency\":\"USD\",\"total_balance\":\"1.25\"},{\"currency\":\"CNY\",\"total_balance\":\"1e40\"}]}"))));
+        check("deepseek base official variants", OfficeService.deepseekBase("") && OfficeService.deepseekBase("https://api.deepseek.com") && OfficeService.deepseekBase("https://api.deepseek.com/v1") && OfficeService.deepseekBase("https://api.deepseek.com/v1/"));
+        check("deepseek base rejects relay/http/port/subpath", !OfficeService.deepseekBase("https://relay.example.com/v1") && !OfficeService.deepseekBase("http://api.deepseek.com") && !OfficeService.deepseekBase("https://api.deepseek.com:8443") && !OfficeService.deepseekBase("https://api.deepseek.com/v1/chat/completions"));
+
+        boolean sawEarlierRequests = captured.size() > 0;
+        captured.clear();
+        JSONObject dsCny = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-cny", ""), base + "/user/balance");
+        check("deepseek balance GET + Bearer + CNY", "CNY 110.00".equals(dsCny.optString("balance")) && !dsCny.has("reason") && !dsCny.has("available") && captured.size() == 1 && "GET".equals(last().method) && last().path.equals("/user/balance") && "Bearer sk-ds-cny".equals(last().auth) && !dsCny.toString().contains("sk-ds-cny") && !dsCny.toString().contains("sk-ds-"));
+        JSONObject dsUnavailable = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-unavailable", ""), base + "/user/balance");
+        check("deepseek is_available=false -> available=false", "CNY 0.00".equals(dsUnavailable.optString("balance")) && Boolean.FALSE.equals(dsUnavailable.opt("available")) && !dsUnavailable.optBoolean("available", true));
+        JSONObject dsMulti = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-multi", "https://api.deepseek.com/v1"), base + "/user/balance");
+        check("deepseek balance multi currency + official /v1 base", "CNY 110.00 · USD 5.50".equals(dsMulti.optString("balance")) && "Bearer sk-ds-multi".equals(last().auth));
+        JSONObject dsEmpty = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-empty", ""), base + "/user/balance");
+        check("deepseek empty balance_infos -> unknown", "未知".equals(dsEmpty.optString("balance")) && "暂无余额数据".equals(dsEmpty.optString("reason")));
+        JSONObject dsBad = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-badjson", ""), base + "/user/balance");
+        check("deepseek bad JSON -> unknown no crash", "未知".equals(dsBad.optString("balance")) && "查询失败".equals(dsBad.optString("reason")));
+        JSONObject ds401 = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-401", ""), base + "/user/balance");
+        check("deepseek 401 -> unknown + key reason", "未知".equals(ds401.optString("balance")) && "Key 无效或无权限".equals(ds401.optString("reason")) && !ds401.toString().contains("sk-ds-401"));
+        JSONObject ds500 = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-500", ""), base + "/user/balance");
+        check("deepseek 500 -> unknown + status reason", "未知".equals(ds500.optString("balance")) && "查询失败（HTTP 500）".equals(ds500.optString("reason")));
+        int dsBefore = captured.size();
+        JSONObject dsNoKey = OfficeService.balance("deepseek", cfg("deepseek-chat", "", ""), base + "/user/balance");
+        check("deepseek without key -> unknown, no request", "未知".equals(dsNoKey.optString("balance")) && !dsNoKey.has("reason") && captured.size() == dsBefore);
+        JSONObject dsRelay = OfficeService.balance("deepseek", cfg("deepseek-chat", "sk-ds-relay", "https://relay.example.com/v1"), base + "/user/balance");
+        check("deepseek custom base -> unknown, no request", "未知".equals(dsRelay.optString("balance")) && "自定义地址不查官方余额".equals(dsRelay.optString("reason")) && captured.size() == dsBefore);
+
+        captured.clear();
+        call(svc, 300, "save", "deepseek", cfg("deepseek-chat", "sk-ds-custom", base + "/deepseek"));
+        JSONObject dsWired = call(svc, 301, "balance", "deepseek", null);
+        check("deepseek balance request with custom saved URL stays local", "未知".equals(dsWired.optString("balance")) && "自定义地址不查官方余额".equals(dsWired.optString("reason")) && captured.isEmpty());
+        JSONObject dbWired = call(svc, 302, "balance", "doubao", null);
+        check("doubao balance unknown + official no-API-key reason, no request", "未知".equals(dbWired.optString("balance")) && "官方无 API Key 余额接口".equals(dbWired.optString("reason")) && captured.isEmpty());
+        JSONObject grokWired = call(svc, 303, "balance", "grok", null);
+        check("legacy seat balance unknown unchanged, no request", "未知".equals(grokWired.optString("balance")) && !grokWired.has("reason") && captured.isEmpty());
+        check("legacy balance parsers unchanged", "$12.5".equals(OfficeService.amount("/v1/account", new JSONObject("{\"balance\":{\"unit\":\"USD\",\"wallet\":12.50}}"))) && "$3".equals(OfficeService.amount("/v1/usage", new JSONObject("{\"balance\":3}"))) && "未知".equals(OfficeService.amount("/v1/usage", new JSONObject("{\"mode\":\"quota_limited\",\"balance\":3}"))) && "未知".equals(OfficeService.amount("/v1/account", new JSONObject("{\"balance\":{\"unit\":\"JPY\",\"wallet\":9}}"))));
+
         // formal simple tail check for payload keys
-        check("captured requests > 0", captured.size() > 0);
+        check("captured requests > 0", sawEarlierRequests);
 
         OfficeService.ROUTES.clear();
         OfficeService.ROUTES.putAll(originalRoutes);

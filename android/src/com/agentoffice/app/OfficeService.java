@@ -77,7 +77,7 @@ public final class OfficeService {
                 return null;
             }
             if ("balance".equals(action)) {
-                result=balance(loadConfig(id));
+                result=balance(id,loadConfig(id));
             } else if ("load".equals(action)) {
                 result = publicConfig(loadConfig(id));
             } else if ("save".equals(action) || "clear".equals(action)) {
@@ -387,7 +387,101 @@ public final class OfficeService {
         if(n.precision()>24||Math.abs((long)n.scale())>20)return "未知";
         return "$"+n.stripTrailingZeros().toPlainString();
     }
-    private static JSONObject balance(JSONObject cfg)throws Exception{
+    private static final String DEEPSEEK_BALANCE_ENDPOINT = "https://api.deepseek.com/user/balance";
+    private static final String DOUBAO_BALANCE_REASON = "官方无 API Key 余额接口";
+
+    static boolean deepseekBase(String base) {
+        if (base == null || base.isEmpty()) return true;
+        try {
+            URI uri = new URI(base);
+            if (!validBaseUrl(base) || !"https".equalsIgnoreCase(uri.getScheme()) || uri.getPort() != -1) return false;
+            String host = uri.getHost();
+            if (host == null || !"api.deepseek.com".equalsIgnoreCase(host)) return false;
+            return java.util.Arrays.asList("", "/", "/v1", "/v1/").contains(uri.getRawPath());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Parses DeepSeek GET /user/balance: balance_infos[].{currency,total_balance}. Unknown on anything unexpected. */
+    static String deepseekAmount(JSONObject obj) {
+        if (obj == null || obj.has("error")) return "未知";
+        JSONArray infos = obj.optJSONArray("balance_infos");
+        if (infos == null) return "未知";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < infos.length(); i++) {
+            JSONObject info = infos.optJSONObject(i);
+            if (info == null) continue;
+            String currency = info.optString("currency", "").trim().toUpperCase(Locale.ROOT);
+            if (!currency.matches("[A-Z]{3}")) continue;
+            Object raw = info.opt("total_balance");
+            String total = raw instanceof String ? ((String) raw).trim() : raw instanceof Number ? raw.toString() : "";
+            if (total.isEmpty()) continue;
+            try {
+                java.math.BigDecimal n = new java.math.BigDecimal(total);
+                if (n.precision() > 24 || Math.abs((long) n.scale()) > 20) continue;
+                if (n.scale() < 2) n = n.setScale(2);
+                if (out.length() > 0) out.append(" · ");
+                out.append(currency).append(' ').append(n.toPlainString());
+            } catch (Exception ignored) {}
+        }
+        return out.length() == 0 ? "未知" : out.toString();
+    }
+
+    private static JSONObject deepseekBalance(JSONObject cfg, String endpoint) throws Exception {
+        JSONObject result = new JSONObject().put("balance", "未知");
+        String key = read(cfg, "key"), base = read(cfg, "url");
+        if (key.isEmpty()) return result;
+        if (!deepseekBase(base)) {
+            result.put("reason", "自定义地址不查官方余额");
+            return result;
+        }
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(endpoint).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setUseCaches(false);
+            c.setRequestMethod("GET");
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setRequestProperty("Accept", "application/json");
+            int status = c.getResponseCode();
+            if (status == 200) {
+                try (InputStream in = c.getInputStream()) {
+                    JSONObject payload = new JSONObject(readLimited(in));
+                    String value = deepseekAmount(payload);
+                    result.put("balance", value);
+                    if (payload.has("is_available") && !payload.optBoolean("is_available", true)) {
+                        result.put("available", false);
+                    }
+                    if ("未知".equals(value)) result.put("reason", "暂无余额数据");
+                }
+            } else if (status == 401 || status == 403) {
+                result.put("reason", "Key 无效或无权限");
+            } else {
+                result.put("reason", "查询失败（HTTP " + status + "）");
+            }
+        } catch (Exception ignored) {
+            try { result.put("reason", "查询失败"); } catch (Exception ignoredAgain) {}
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        return result;
+    }
+
+    /** Seats whose wallet API accepts the saved model key. Doubao/Ark has no such official API (control-plane needs Access Key). */
+    static JSONObject balance(String id, JSONObject cfg) throws Exception {
+        return balance(id, cfg, DEEPSEEK_BALANCE_ENDPOINT);
+    }
+
+    static JSONObject balance(String id, JSONObject cfg, String deepseekEndpoint) throws Exception {
+        if ("doubao".equals(id)) return new JSONObject().put("balance", "未知").put("reason", DOUBAO_BALANCE_REASON);
+        if ("deepseek".equals(id) && deepseekEndpoint != null && !deepseekEndpoint.isEmpty()) {
+            return deepseekBalance(cfg, deepseekEndpoint);
+        }
+        return legacyBalance(cfg);
+    }
+
+    private static JSONObject legacyBalance(JSONObject cfg) throws Exception {
         JSONObject result=new JSONObject().put("balance","未知");
         HttpURLConnection c=null;
         try{

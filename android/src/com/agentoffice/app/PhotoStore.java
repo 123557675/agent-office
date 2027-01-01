@@ -89,7 +89,7 @@ final class PhotoStore extends SQLiteOpenHelper {
             v.put("id",id);v.put("path",original.getAbsolutePath());v.put("bytes",size);v.put("w",w);v.put("h",h);
             getWritableDatabase().insertOrThrow("photos",null,v);
             done=true;
-            return new JSONObject().put("id",id).put("label","[图片：截图，"+w+"×"+h+"，约"+((size+1023)/1024)+" KB]");
+            return new JSONObject().put("id",id).put("label","[图片：截图，"+w+"×"+h+"，约"+((size+1023)/1024)+" KB]").put("w",w).put("h",h);
         }finally{if(!done){original.delete();thumb.delete();}}
     }
     void remove(String id)throws IOException{

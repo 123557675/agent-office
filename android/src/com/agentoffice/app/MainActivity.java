@@ -968,6 +968,24 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        flushDraftToStorage();
+        super.onPause();
+    }
+
+    private void flushDraftToStorage() {
+        WebView wv = webView;
+        if (wv == null) return;
+        try {
+            wv.evaluateJavascript(
+                    "(function(){try{return !!(window.__officeFlushDraft&&window.__officeFlushDraft());}catch(e){return false;}})()",
+                    null);
+        } catch (Throwable t) {
+            Log.w(TAG, "draft flush failed: " + t.getClass().getSimpleName());
+        }
+    }
+
+    @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         try {
@@ -984,6 +1002,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        flushDraftToStorage();
         try {
             io.shutdownNow();
         } catch (Throwable ignored) {

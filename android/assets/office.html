@@ -539,6 +539,108 @@
       text-overflow: ellipsis;
       animation: bannerIn 160ms ease;
     }
+    /* ---------- 顶部只读状态条 ---------- */
+    .run-strip {
+      flex: 0 0 auto;
+      background: var(--c-bg-bar);
+      border-bottom: 1px solid var(--c-line);
+    }
+    .run-strip-head {
+      width: 100%;
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border: 0;
+      background: transparent;
+      color: var(--c-text);
+      text-align: left;
+      font: inherit;
+    }
+    .run-strip-title {
+      flex: 0 0 auto;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--c-accent-35);
+      background: var(--c-accent-12);
+      color: var(--c-accent-text);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 17px;
+    }
+    .run-strip-summary {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: var(--c-text-2);
+      font-size: 12px;
+      line-height: 17px;
+      overflow-wrap: anywhere;
+    }
+    .run-strip-arrow {
+      flex: 0 0 auto;
+      color: var(--c-text-3);
+      font-size: 12px;
+      transition: transform .15s ease;
+    }
+    .run-strip.is-open .run-strip-arrow { transform: rotate(180deg); }
+    .run-strip-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 12px 10px;
+      border-top: 1px solid var(--c-line);
+    }
+    .run-strip-body[hidden] { display: none !important; }
+    .strip-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 20px; }
+    .strip-label { flex: 0 0 56px; color: var(--c-text-3); }
+    .strip-chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .strip-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 28px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--c-line-strong);
+      background: var(--c-bg-raise);
+      color: var(--c-text);
+      font-size: 12px;
+      line-height: 18px;
+      text-align: left;
+    }
+    .strip-chip:hover { background: var(--c-bg-hover); }
+    .strip-chip.is-problem { border-color: var(--c-danger-line); background: var(--c-danger-12); color: var(--c-danger-text); }
+    .strip-chip .strip-flag { color: var(--c-danger-text); font-size: 11px; }
+    .strip-chip .strip-role { color: var(--c-text-2); font-size: 11px; }
+    .strip-value { flex: 1 1 auto; min-width: 0; color: var(--c-text); overflow-wrap: anywhere; }
+    .strip-none { color: var(--c-text-3); }
+    .strip-note { color: var(--c-accent-label); font-size: 11px; line-height: 16px; }
+    .strip-jump { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+    .chat-body { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; }
+    .new-msg-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--c-accent-55);
+      background: var(--c-bg-raise);
+      color: var(--c-text);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 18px;
+      box-shadow: 0 6px 18px var(--c-shadow);
+      white-space: nowrap;
+    }
+    .new-msg-bar:hover { background: var(--c-bg-hover); }
+    .new-msg-bar[hidden] { display: none !important; }
     /* ---------- 消息区 ---------- */
     .message-list,
     .status-scroll {
@@ -559,6 +661,7 @@
       padding: 16px;
       display: flex;
       flex-direction: column;
+      overflow-anchor: none;
     }
     .sys-time {
       flex: 0 0 auto;
@@ -786,8 +889,15 @@
     #photoDraft:not(:empty),.photo-prefs,.photo-settings {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--c-text);margin:10px 0}
     .photo-prefs select,.photo-settings select {background:var(--c-bg-sunken);color:var(--c-text);border:1px solid var(--c-line);border-radius:8px;padding:7px}
     .photo-prefs span {overflow-wrap:anywhere}
-    .shot {display:block;max-width:100%;width:170px;height:126px;object-fit:contain;border-radius:10px;background:var(--c-bg-sunken);margin-bottom:6px;cursor:zoom-in}
-    #photoDraft .shot {width:60px;height:60px;margin:0}
+    .quota-list {display:flex;flex-direction:column;gap:8px}
+    .quota-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:var(--c-bg-sunken);border:1px solid var(--c-line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--c-text)}
+    .quota-name {display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;min-width:92px;font-weight:600}
+    .quota-row .dot {width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+    .quota-val {flex:1 1 120px;min-width:0;font-size:12px;line-height:18px;color:var(--c-text-2);overflow-wrap:anywhere}
+    .quota-row .mini-btn {margin-left:auto}
+    #balanceCard .card-foot {margin:10px 0 0}
+    .shot {display:block;max-width:100%;height:auto;object-fit:contain;border-radius:10px;background:var(--c-bg-sunken);margin-bottom:6px;cursor:zoom-in}
+    #photoDraft .shot {width:60px;height:60px;object-fit:cover;flex:none;margin:0}
     #photoView[hidden]{display:none!important}
     #photoView:not([hidden]) {position:fixed;inset:0;z-index:9999;background:#101216f5;overflow:auto;display:grid;align-items:center}
     #photoView img {width:100%;height:auto;max-height:100dvh;object-fit:contain;cursor:zoom-in}
@@ -1110,6 +1220,17 @@
       font-weight: 600;
       line-height: 16px;
     }
+    .topic-draft {
+      flex: 0 0 auto;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--c-line-strong);
+      background: var(--c-bg-raise);
+      color: var(--c-text-2);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 16px;
+    }
     .topic-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
     .text-btn {
       height: 28px;
@@ -1221,7 +1342,7 @@
     .portrait img {border-radius:0;transform-origin:50% 0;transform:scale(2)}
     .snippet {border-radius:10px;margin:6px 0;background:var(--c-code-bg);border:1px solid var(--c-code-border);overflow:hidden;max-width:100%}
     .snippet>div {display:flex;justify-content:flex-end;padding:5px 8px;border-bottom:1px solid var(--c-code-divider)}
-    .snippet pre {margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font:14px/1.7 var(--font-mono)}
+    .snippet pre {margin:0;padding:12px;max-height:240px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font:14px/1.7 var(--font-mono)}
     .snippet code {font:inherit}
     .msg-body .snippet button {margin:0;min-height:26px;color:var(--c-code-btn-text)}
     #modeHint {color:var(--c-text-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1320,8 +1441,19 @@
           </svg>
         </button>
       </header>
+      <section class="run-strip" id="runStrip" aria-label="只读状态条">
+        <button type="button" class="run-strip-head" id="stripToggle" aria-expanded="false" aria-controls="stripBody">
+          <span class="run-strip-title">状态</span>
+          <span class="run-strip-summary" id="stripSummary"></span>
+          <span class="run-strip-arrow" aria-hidden="true">▾</span>
+        </button>
+        <div class="run-strip-body" id="stripBody" hidden></div>
+      </section>
       <div class="banner" id="seriousBanner" role="status" hidden>认真模式 · 主笔起草，后续审稿，主持定版</div>
-      <main class="message-list" id="messageList" aria-live="polite" aria-label="消息列表"></main>
+      <div class="chat-body">
+        <main class="message-list" id="messageList" aria-live="polite" aria-label="消息列表"></main>
+        <button type="button" class="new-msg-bar" id="newMsgBar" hidden><span id="newMsgBarText">回到底部</span><span aria-hidden="true">↓</span></button>
+      </div>
       <div id="waiting" role="status" hidden></div>
       <div id="storageFault" role="alert"></div>
       <footer class="composer">
@@ -1359,6 +1491,25 @@
           </div>
           <div class="host-pills" id="hostPills" role="group" aria-label="选择主持人"></div>
           <p id="order" role="status"></p>
+        </section>
+        <section class="card" id="balanceCard" aria-labelledby="balanceCardTitle">
+          <div class="card-head">
+            <h2 class="card-title" id="balanceCardTitle">余额</h2>
+            <span class="card-desc" style="margin:0">使用已保存的 Key 手动刷新</span>
+          </div>
+          <div class="quota-list" id="quotaList">
+            <div class="quota-row" data-quota="deepseek">
+              <span class="quota-name"><span class="dot" style="background:var(--c-seat-deepseek)" aria-hidden="true"></span>DeepSeek</span>
+              <span class="quota-val" id="quota-deepseek" role="status" aria-live="polite">余额 未知</span>
+              <button type="button" class="mini-btn" data-quota-refresh="deepseek">刷新</button>
+            </div>
+            <div class="quota-row" data-quota="doubao">
+              <span class="quota-name"><span class="dot" style="background:var(--c-seat-doubao)" aria-hidden="true"></span>豆包</span>
+              <span class="quota-val" id="quota-doubao" role="status" aria-live="polite">余额 未知</span>
+              <button type="button" class="mini-btn" data-quota-refresh="doubao">刷新</button>
+            </div>
+          </div>
+          <p class="card-foot">DeepSeek 读取官方账户余额；豆包暂无可凭 API Key 查询的官方余额接口，显示未知。</p>
         </section>
         <section class="card" aria-labelledby="apiCardTitle">
           <div class="card-head">
@@ -1400,7 +1551,7 @@
           </div>
           <div class="topic-list" id="topicList"></div>
         </section>
-        <div class="version-note" id="versionNote">智能体办公室 · v1.3.0</div>
+        <div class="version-note" id="versionNote">智能体办公室 · v1.4.0</div>
       </main>
     </section>
   </div>
@@ -1565,7 +1716,7 @@ self.onmessage=({data})=>{
     function myMsg(text) { return {text}; }
     function seatMsg(seatId,role,text,ts=Date.now()) { return {seatId,role,text,ts}; }
     function buildDefaultTopics() {
-      return [{id:'t1',name:'新话题 1',stamp:'',round:'',messages:[]}];
+      return [{id:'t1',name:'新话题 1',stamp:'',round:'',draft:'',messages:[]}];
     }
     function buildDefaultState() {
       return {
@@ -1619,6 +1770,7 @@ self.onmessage=({data})=>{
             scanned:t.scanned||0,covered:t.covered||0,digest:t.digest||'',sent:t.sent||{},
             seriousStarts:Array.isArray(t.seriousStarts)?t.seriousStarts:[],
             round: typeof t.round === 'string' ? t.round : '',
+            draft: typeof t.draft === 'string' ? t.draft : '',
             messages: t.messages.filter(function (m) {
               return m && typeof m.text === 'string' && (!m.role || ['host','discuss','summary','error'].includes(m.role));
             })
@@ -1648,6 +1800,7 @@ self.onmessage=({data})=>{
     var ui = {
       view: 'chat',
       chatScrollTop: 0,
+      stripOpen: false,
       topicEdit: null,      // { mode: 'create' | 'rename', id: string|null, fallbackName: string }
       confirmDeleteId: null
     };
@@ -1675,7 +1828,13 @@ self.onmessage=({data})=>{
       hostPills: $('hostPills'),
       apiList: $('apiList'),
       newTopicBtn: $('newTopicBtn'),
-      topicList: $('topicList')
+      topicList: $('topicList'),
+      runStrip: $('runStrip'),
+      stripToggle: $('stripToggle'),
+      stripSummary: $('stripSummary'),
+      stripBody: $('stripBody'),
+      newMsgBar: $('newMsgBar'),
+      newMsgBarText: $('newMsgBarText')
     };
     function escapeHtml(value) {
       return String(value).replace(/[&<>"']/g, function (ch) {
@@ -1731,6 +1890,7 @@ self.onmessage=({data})=>{
       }
       var topic = getActiveTopic();
       els.topTopicName.textContent = topic ? topic.name : '—';
+      renderStatusStrip();
     }
     function errorHtml(text) {
       const [title,...rest]=text.split('\n');
@@ -1743,18 +1903,123 @@ self.onmessage=({data})=>{
       if (kind === 'error') return '<span class="badge badge-error">报错</span>';
       return '';
     }
+    /* ---------------- 滚动跟随（由用户最后一次滚动手势决定，无像素阈值） ---------------- */
+    var followLatest = true, unseenMessages = false;
+    var scrollGesture = false, touchActive = false, pointerActive = false, settleTimer = 0;
+    var guardScrollTop = 0, contentObserver = null;
+    function isAtLatest() {
+      var l = els.messageList;
+      return l.scrollTop >= l.scrollHeight - l.clientHeight;
+    }
+    function updateNewMsgBar() {
+      if (!els.newMsgBar) return;
+      els.newMsgBar.hidden = followLatest;
+      if (!followLatest) els.newMsgBarText.textContent = unseenMessages ? '有新消息' : '回到底部';
+    }
+    function scrollToLatest() {
+      els.messageList.scrollTop = els.messageList.scrollHeight;
+    }
+    function setFollowLatest(next) {
+      followLatest = !!next;
+      if (followLatest) unseenMessages = false;
+      else guardScrollTop = els.messageList.scrollTop;
+      updateNewMsgBar();
+    }
+    function resetFollowForTopic() {
+      followLatest = true;
+      unseenMessages = false;
+      scrollGesture = false;
+      touchActive = false;
+      pointerActive = false;
+      if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+      guardScrollTop = 0;
+      updateNewMsgBar();
+    }
+    function markUnseenIfAway() {
+      if (followLatest) return;
+      if (!unseenMessages) { unseenMessages = true; updateNewMsgBar(); }
+    }
+    function beginScrollGesture() { scrollGesture = true; }
+    function noteUserScroll() {
+      if (!scrollGesture) return;
+      guardScrollTop = els.messageList.scrollTop;
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(finishScrollGesture, 150);
+    }
+    function finishScrollGesture() {
+      settleTimer = 0;
+      if (touchActive || pointerActive) return;
+      scrollGesture = false;
+      setFollowLatest(isAtLatest());
+      guardScrollTop = els.messageList.scrollTop;
+    }
+    function observeMessageLayout() {
+      if (!contentObserver) return;
+      contentObserver.disconnect();
+      contentObserver.observe(els.messageList);
+      var kids = els.messageList.children;
+      for (var i = 0; i < kids.length; i++) contentObserver.observe(kids[i]);
+    }
+    function setupScrollGuard() {
+      var list = els.messageList;
+      if (typeof ResizeObserver !== 'undefined') {
+        contentObserver = new ResizeObserver(function (entries) {
+          if (ui.view !== 'chat' || scrollGesture) return;
+          var contentChanged = false;
+          for (var i = 0; i < entries.length; i++) if (entries[i].target !== list) contentChanged = true;
+          if (followLatest) scrollToLatest();
+          else {
+            list.scrollTop = guardScrollTop;
+            if (contentChanged) markUnseenIfAway();
+          }
+        });
+      }
+      list.addEventListener('touchstart', function () { touchActive = true; beginScrollGesture(); }, {passive:true});
+      list.addEventListener('touchmove', function () { if (scrollGesture) noteUserScroll(); }, {passive:true});
+      list.addEventListener('touchend', function () { touchActive = false; if (scrollGesture) noteUserScroll(); }, {passive:true});
+      list.addEventListener('touchcancel', function () { touchActive = false; if (scrollGesture) noteUserScroll(); }, {passive:true});
+      list.addEventListener('pointerdown', function (e) { if (e.pointerType === 'mouse') { pointerActive = true; beginScrollGesture(); } });
+      window.addEventListener('pointerup', function (e) { if (e.pointerType === 'mouse' && pointerActive) { pointerActive = false; if (scrollGesture) noteUserScroll(); } });
+      window.addEventListener('pointercancel', function (e) { if (e.pointerType === 'mouse' && pointerActive) { pointerActive = false; if (scrollGesture) noteUserScroll(); } });
+      list.addEventListener('wheel', function () { beginScrollGesture(); noteUserScroll(); }, {passive:true});
+      list.addEventListener('scroll', function () { if (scrollGesture) noteUserScroll(); }, {passive:true});
+      window.addEventListener('keydown', function (e) {
+        if (ui.view !== 'chat') return;
+        var t = e.target;
+        if (t && t.closest && t.closest('input,textarea,select')) return;
+        if (['PageUp','PageDown','ArrowUp','ArrowDown','Home','End',' '].includes(e.key)) { beginScrollGesture(); noteUserScroll(); }
+      });
+      list.addEventListener('load', function (e) {
+        var t = e.target;
+        if (!t || t.tagName !== 'IMG' || !t.closest || !t.closest('.msg-row')) return;
+        if (scrollGesture) return;
+        if (followLatest) scrollToLatest();
+        else { list.scrollTop = guardScrollTop; markUnseenIfAway(); }
+      }, true);
+      els.newMsgBar.addEventListener('click', function () {
+        unseenMessages = false;
+        followLatest = true;
+        scrollGesture = false;
+        if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+        scrollToLatest();
+        updateNewMsgBar();
+      });
+    }
     function renderMessages(shouldScroll) {
       syncDraft();
       var topic = getActiveTopic();
       var list = els.messageList;
+      var keepTop = list.scrollTop;
       updateSendState();
       if (!topic || !topic.messages.length) {
         list.innerHTML =
           '<div class="empty-state">' + EMPTY_ICON +
             '<div class="empty-title">这个话题还没有消息</div>' +
             '<div class="empty-sub">先在右上角配置 API，再发送消息开始一轮讨论。</div>' +
-          '</div>';
-        if (shouldScroll) list.scrollTop = 0;
+          '</div><div class="chat-end" id="chatEnd" aria-hidden="true"></div>';
+        observeMessageLayout();
+        if (shouldScroll && followLatest) scrollToLatest();
+        else if (!followLatest) list.scrollTop = keepTop;
         return;
       }
       var html = '';
@@ -1771,7 +2036,7 @@ self.onmessage=({data})=>{
             '<div class="msg-row me" data-kind="me" data-msg-text="' + escapeHtml(msg.text) + '">' +
               avatarImg(ME, 'avatar', '我的头像') +
               '<div class="msg-body">' +
-                '<div class="bubble bubble-me">' + thumb(msg.attachment) + escapeHtml(msg.text) + '</div>' +
+                '<div class="bubble bubble-me">' + thumb(msg.attachment, msg.photoW, msg.photoH, msg.label) + escapeHtml(msg.text) + '</div>' +
               '</div>' +
             '</div>';
           continue;
@@ -1794,27 +2059,50 @@ self.onmessage=({data})=>{
             '</div>' +
           '</div>';
       }
-      list.innerHTML = html;
-      if (shouldScroll) list.scrollTop = list.scrollHeight;
+      list.innerHTML = html + '<div class="chat-end" id="chatEnd" aria-hidden="true"></div>';
+      observeMessageLayout();
+      if (shouldScroll && followLatest) scrollToLatest();
+      else if (!followLatest) list.scrollTop = keepTop;
+      if (!followLatest && shouldScroll) markUnseenIfAway();
     }
     function rerenderMessagesKeepScroll() {
       var top = els.messageList.scrollTop;
       renderMessages(false);
       els.messageList.scrollTop = top;
     }
-    let draft=null,picking=false;
+    let draft=null,picking=false,photoNotice='';
     const drafts=new Map();
     function syncDraft(){
       const current=getActiveTopic()?.id;
       const next=drafts.get(current)||null;
-      if(draft!==next){draft=next;displayDraft();}
+      draft=next;
+      displayDraft();
     }
-    function thumb(id){
+    function photoDims(w,h,label){
+      var W=Number(w),H=Number(h);
+      if(!(W>0&&H>0)){
+        const m=/(\d+)\s*[×xX]\s*(\d+)/.exec(String(label||''));
+        if(m){W=Number(m[1]);H=Number(m[2]);}
+      }
+      return W>0&&H>0?{w:W,h:H}:null;
+    }
+    function thumb(id,w,h,label,compact){
       if(!/^[0-9a-f-]{36}$/.test(id))return '';
-      return '<img class="shot" loading="lazy" src="/thumb/'+id+'" data-photo="'+id+'" alt="图片 · 点击查看原图">';
+      const dims=photoDims(w,h,label);
+      let style='';
+      if(!compact){
+        if(dims){
+          const scale=Math.min(1,170/dims.w,240/dims.h);
+          const dw=Math.round(dims.w*scale*10)/10,dh=Math.round(dims.h*scale*10)/10;
+          style=' style="width:'+dw+'px;height:'+dh+'px;aspect-ratio:'+dims.w+' / '+dims.h+'"';
+        }else{
+          style=' style="width:170px;height:128px;aspect-ratio:4 / 3"';
+        }
+      }
+      return '<img class="shot" loading="lazy" src="/thumb/'+id+'" data-photo="'+id+'" alt="图片 · 点击查看原图"'+style+'>';
     }
     function displayDraft(info=''){
-      $('photoDraft').innerHTML=draft?thumb(draft.id)+'<span>'+escapeHtml(draft.label)+'</span><button class="mini-btn" id="removePhoto">删除</button>':escapeHtml(info);
+      $('photoDraft').innerHTML=draft?thumb(draft.id,draft.w,draft.h,draft.label,true)+'<span>'+escapeHtml(draft.label)+'</span><button class="mini-btn" id="removePhoto">删除</button>':escapeHtml(info||photoNotice);
       updateSendState();
     }
     function initPhotos(){
@@ -1823,11 +2111,11 @@ self.onmessage=({data})=>{
       $('pickPhoto').onclick=async()=>{
         if(picking||draft||busy)return;
         const topicId=getActiveTopic().id;
-        picking=true;displayDraft('请选择一张图片，原图不超过 20 MB…');
+        picking=true;photoNotice='';displayDraft('请选择一张图片，原图不超过 20 MB…');
         try{
           const p=await native('pickPhoto','');
           if(p?.id){
-            if(state.topics.some(t=>t.id===topicId))drafts.set(topicId,p);
+            if(getActiveTopic().id===topicId)drafts.set(topicId,{id:p.id,label:p.label||'[图片]',w:p.w,h:p.h});
             else native('removePhoto','',{photoId:p.id});
             draft=drafts.get(getActiveTopic().id)||null;
           }
@@ -1837,7 +2125,7 @@ self.onmessage=({data})=>{
       };
       $('photoDraft').onclick=e=>{
         if(e.target.id==='removePhoto'&&draft){
-          native('removePhoto','',{photoId:draft.id});drafts.delete(getActiveTopic().id);draft=null;displayDraft();
+          native('removePhoto','',{photoId:draft.id});drafts.delete(getActiveTopic().id);draft=null;photoNotice='';displayDraft();
         }
       };
       const view=$('photoView'),image=view.querySelector('img');
@@ -1853,6 +2141,11 @@ self.onmessage=({data})=>{
         const b=e.currentTarget;b.disabled=true;
         try{await Promise.all(state.seats.map(s=>refresh(s.id)));}finally{b.disabled=false;}
       };
+      const quotaList=$('quotaList');
+      if(quotaList)quotaList.addEventListener('click',e=>{
+        const b=e.target.closest('[data-quota-refresh]');
+        if(b)refresh(b.dataset.quotaRefresh);
+      });
     }
     function updateSendState() {
       const last=getActiveTopic()?.messages.at(-1);
@@ -1875,6 +2168,50 @@ self.onmessage=({data})=>{
       // scrollHeight 不含上下边框（2px），box-sizing: border-box 下需要补回来
       el.style.height = Math.min(el.scrollHeight + 2, 120) + 'px';
     }
+    let draftSaveTimer=0;
+    function syncActiveTopicDraft(){
+      var t=getActiveTopic();
+      if(t)t.draft=els.messageInput.value;
+    }
+    function loadTopicDraft(topic){
+      els.messageInput.value=topic&&typeof topic.draft==='string'?topic.draft:'';
+      autoGrowInput();
+      updateSendState();
+    }
+    function scheduleTopicDraftSave(){
+      syncActiveTopicDraft();
+      if(draftSaveTimer)clearTimeout(draftSaveTimer);
+      draftSaveTimer=setTimeout(function(){draftSaveTimer=0;saveState();},300);
+    }
+    function flushTopicDraft(){
+      syncActiveTopicDraft();
+      if(draftSaveTimer){clearTimeout(draftSaveTimer);draftSaveTimer=0;}
+      saveState();
+    }
+    function clearTopicDraft(topic){
+      if(topic)topic.draft='';
+      if(draftSaveTimer){clearTimeout(draftSaveTimer);draftSaveTimer=0;}
+    }
+    function bindDraftLifecycle(){
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')flushTopicDraft();});
+      window.addEventListener('pagehide',flushTopicDraft);
+      window.addEventListener('beforeunload',flushTopicDraft);
+      window.addEventListener('blur',flushTopicDraft);
+      window.__officeFlushDraft=function(){flushTopicDraft();return true;};
+    }
+    function leaveActiveTopicForSwitch(){
+      syncActiveTopicDraft();
+      if(draftSaveTimer){clearTimeout(draftSaveTimer);draftSaveTimer=0;}
+      var old=getActiveTopic(),hadPhoto=!!draft;
+      if(hadPhoto){
+        native('removePhoto','',{photoId:draft.id});
+        if(old)drafts.delete(old.id);
+        draft=null;
+      }
+      saveState();
+      photoNotice=hadPhoto?'已切换话题，未发送图片已移除，请重新选择':'';
+      return hadPhoto;
+    }
     let seq=0, busy=false;
     const pending=new Map();
     chrome.webview.addEventListener('message',({data})=>{
@@ -1895,13 +2232,169 @@ self.onmessage=({data})=>{
     }
     var INVITE_ONLY = { chatgpt: true, claude: true };
     function isInviteOnly(s){ return !!s && !!INVITE_ONLY[s.id]; }
+    function seatLabel(s){
+      if(!s)return '—';
+      return s.id==='nono'?'诺诺（非本人）':s.name;
+    }
+    function balanceUnavailable(id){
+      if(id==='nono')return !!balanceState.unavailable.deepseek;
+      return !!balanceState.unavailable[id];
+    }
+    function seatConfigured(s){
+      if(!s)return false;
+      if(s.id==='nono')return !nonoReason();
+      return !!s.key;
+    }
     function eligible(s){
-      if(s?.id==='nono')return !nonoReason();
-      return !!s && s.id!=='nono' && !!s.key && (!isInviteOnly(s)||s.guest);
+      if(!s||s.id==='me')return false;
+      if(!seatConfigured(s))return false;
+      if(balanceUnavailable(s.id))return false;
+      if(s.id==='nono')return true;
+      return !isInviteOnly(s)||!!s.guest;
     }
     function makePlan(host){
+      const hostSeat=seatById(host);
+      if(!eligible(hostSeat))return [];
       const others=state.seats.filter(s=>s.id!=='nono'&&eligible(s)&&s.id!==host).map(s=>s.id);
       return [host,...others,host];
+    }
+    function samePlan(a,b){
+      if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+      for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+      return true;
+    }
+    function ensureHost(){
+      if(eligible(seatById(state.hostId)))return false;
+      for(const s of state.seats){
+        if(s.id==='nono'||isInviteOnly(s))continue;
+        if(eligible(s)){state.hostId=s.id;return true;}
+      }
+      return false;
+    }
+    function balanceUnavailableFrom(data){
+      if(!data||typeof data!=='object')return false;
+      if(data.available===false)return true;
+      if(typeof data.balance!=='string'||!data.balance.trim()||data.balance.indexOf('未知')>=0)return false;
+      const nums=data.balance.match(/-?\d+(?:\.\d+)?/g);
+      if(!nums||!nums.length)return false;
+      return nums.every(function(n){const v=Number(n);return isFinite(v)&&v<=0;});
+    }
+    function latestRoundStart(topic){
+      if(!topic)return 0;
+      if(topic.run&&Number.isInteger(topic.run.start))return topic.run.start;
+      for(var i=topic.messages.length-1;i>=0;i--)if(!topic.messages[i].role)return i;
+      return 0;
+    }
+    function latestFailures(topic){
+      const out=[];
+      if(!topic)return out;
+      const start=Math.max(0,latestRoundStart(topic));
+      for(var i=start;i<topic.messages.length;i++){
+        const m=topic.messages[i];
+        if(m&&m.role==='error'&&m.seatId&&!out.some(f=>f.seatId===m.seatId))out.push({seatId:m.seatId,text:m.text||''});
+      }
+      return out;
+    }
+    function seatStatus(s,failedSet,inPlan){
+      if(!s)return {key:'unconfigured',label:'未配Key',jump:'settings'};
+      if(!seatConfigured(s))return {key:'unconfigured',label:'未配Key',jump:'settings'};
+      if(balanceUnavailable(s.id))return {key:'balance_unavailable',label:'余额不可用',jump:'balance'};
+      if(failedSet&&failedSet.has(s.id))return {key:'timeout_failed',label:'超时失败',jump:'settings'};
+      if(isInviteOnly(s)&&!s.guest)return {key:'guest_off',label:'特邀不参会',jump:'settings'};
+      if(!inPlan)return {key:'configured_idle',label:'已配未参会',jump:'settings'};
+      return null;
+    }
+    function renderStatusStrip(){
+      if(!els.stripSummary||!els.stripBody)return;
+      const topic=getActiveTopic();
+      const r=topic?.run||null;
+      const nextPlan=makePlan(state.hostId);
+      const plan=r?r.plan.slice():nextPlan.slice();
+      const participants=[];
+      for(const id of plan)if(!participants.includes(id))participants.push(id);
+      const pset=new Set(participants);
+      const hostId=participants[0]||'';
+      const serious=r?!!r.serious:!!state.serious;
+      const leadId=serious&&plan.length>2?plan[1]:'';
+      const failures=latestFailures(topic);
+      const failedSet=new Set(failures.map(f=>f.seatId));
+      let progressText,progressShort;
+      if(r){
+        const total=r.plan.length,pos=Math.min(r.index+1,total);
+        const cur=seatById(r.plan[Math.min(r.index,total-1)]);
+        const stage=r.index===0?'开场':r.index===total-1?'总结':'讨论';
+        progressShort=(busy?'进行中 ':'中断 ')+pos+'/'+total+' '+seatLabel(cur);
+        progressText=(busy?'进行中 ':'已中断 ')+pos+'/'+total+' · '+seatLabel(cur)+'（'+stage+'）';
+      }else{
+        progressShort='未开始';
+        progressText=nextPlan.length?('未开始 · 下一轮 '+nextPlan.length+' 步'):'未开始 · 暂无可用阵容';
+      }
+      const failedText=failures.length?failures.map(f=>seatLabel(seatById(f.seatId))).join('、'):'无';
+      const hostSeat=seatById(hostId);
+      const leadSeat=seatById(leadId);
+      const hostStatus=hostSeat?seatStatus(hostSeat,failedSet,true):null;
+      const leadStatus=leadSeat?seatStatus(leadSeat,failedSet,true):null;
+      const chip=(seat,role,status)=>{
+        if(!seat)return '';
+        const st=status===undefined?seatStatus(seat,failedSet,pset.has(seat.id)):status;
+        const problem=!!st;
+        return '<button type="button" class="strip-chip'+(problem?' is-problem':'')+'" data-strip-jump="'+(problem?st.jump:'settings')+'" data-strip-seat="'+escapeHtml(seat.id)+'" data-seat-status="'+(problem?st.key:'participating')+'">'+
+          '<span class="strip-name">'+escapeHtml(seatLabel(seat))+'</span>'+
+          (problem?'<span class="strip-flag">'+escapeHtml(st.label)+'</span>':(role?'<span class="strip-role">'+escapeHtml(role)+'</span>':''))+
+        '</button>';
+      };
+      els.stripSummary.textContent='参会 '+participants.length+' · 主持 '+(hostSeat?(hostStatus?seatLabel(hostSeat)+'（'+hostStatus.label+'）':seatLabel(hostSeat)):'—')+
+        ' · 主笔 '+(leadSeat?(leadStatus?seatLabel(leadSeat)+'（'+leadStatus.label+'）':seatLabel(leadSeat)):(serious?'无':'—'))+
+        ' · 轮次 '+progressShort+' · 失败席 '+failedText;
+      let body='';
+      let pChips='';
+      for(const id of participants){
+        const seat=seatById(id);
+        if(seat)pChips+=chip(seat,id===hostId?'主持':id===leadId?'主笔':'参会');
+      }
+      body+='<div class="strip-row" data-strip-row="participants"><span class="strip-label">参会席位</span><div class="strip-chips">'+(pChips||'<span class="strip-none">无可用席位</span>')+'</div></div>';
+      body+='<div class="strip-row" data-strip-row="host"><span class="strip-label">主持</span><div class="strip-chips">'+(hostSeat?chip(hostSeat,'',hostStatus):'<span class="strip-none">无可用主持</span>')+'</div></div>';
+      let leadHtml;
+      if(!serious)leadHtml='<span class="strip-none">—（闲聊模式）</span>';
+      else if(leadSeat)leadHtml=chip(leadSeat,'',leadStatus);
+      else leadHtml='<span class="strip-none">无（无讨论席）</span>';
+      body+='<div class="strip-row" data-strip-row="lead"><span class="strip-label">主笔</span><div class="strip-chips">'+leadHtml+'</div></div>';
+      body+='<div class="strip-row" data-strip-row="progress"><span class="strip-label">轮次进度</span><span class="strip-value" id="stripProgress">'+escapeHtml(progressText)+'</span></div>';
+      let fChips='';
+      for(const f of failures){
+        const seat=seatById(f.seatId)||{id:f.seatId,name:f.seatId,color:'var(--c-seat-default)'};
+        fChips+='<button type="button" class="strip-chip is-problem" data-strip-jump="settings" data-strip-seat="'+escapeHtml(f.seatId)+'" data-seat-status="timeout_failed" title="'+escapeHtml((f.text||'').split('\n')[0])+'"><span class="strip-name">'+escapeHtml(seatLabel(seat))+'</span><span class="strip-flag">超时失败</span></button>';
+      }
+      body+='<div class="strip-row" data-strip-row="failures"><span class="strip-label">失败席</span><div class="strip-chips">'+(fChips||'<span class="strip-none">无</span>')+'</div></div>';
+      let sChips='';
+      for(const seat of state.seats){
+        if(pset.has(seat.id))continue;
+        const st=seatStatus(seat,failedSet,false);
+        sChips+='<button type="button" class="strip-chip'+(st.key==='configured_idle'?'':' is-problem')+'" data-strip-jump="'+st.jump+'" data-strip-seat="'+escapeHtml(seat.id)+'" data-seat-status="'+st.key+'"><span class="strip-name">'+escapeHtml(seatLabel(seat))+'</span><span class="strip-role">'+escapeHtml(st.label)+'</span></button>';
+      }
+      body+='<div class="strip-row" data-strip-row="statuses"><span class="strip-label">席位状态</span><div class="strip-chips">'+(sChips||'<span class="strip-none">无</span>')+'</div></div>';
+      if(r&&!samePlan(r.plan,nextPlan))body+='<div class="strip-note" id="stripNote">阵容已修改，下一轮生效</div>';
+      els.stripBody.innerHTML=body;
+      els.stripBody.hidden=!ui.stripOpen;
+      els.stripToggle.setAttribute('aria-expanded',ui.stripOpen?'true':'false');
+      els.runStrip.classList.toggle('is-open',!!ui.stripOpen);
+    }
+    function jumpFromStrip(jump,seatId){
+      showStatus();
+      let target=null,highlight=null;
+      if(jump==='balance'){
+        target=seatId==='deepseek'||seatId==='doubao'?document.querySelector('[data-quota="'+seatId+'"]'):$('bal-'+seatId);
+        highlight=target&&(target.closest('.quota-row')||target.closest('.photo-prefs')||target);
+      }else{
+        target=seatId==='nono'?els.apiList.querySelector('.seat-card.nono'):seatId?els.apiList.querySelector('[data-seat-card="'+seatId+'"]'):els.hostPills;
+        highlight=target;
+      }
+      if(!target)return;
+      try{target.scrollIntoView({block:'center'});}catch(e){}
+      if(highlight){
+        highlight.classList.add('strip-jump');
+        setTimeout(function(){highlight.classList.remove('strip-jump');},1200);
+      }
     }
     function stageOf(r){
       return r.index===0?'host':r.index===r.plan.length-1?'summary':'discuss';
@@ -1909,26 +2402,33 @@ self.onmessage=({data})=>{
     function participantUI(){
       const r=getActiveTopic()?.run;
       for(const g of els.apiList.querySelectorAll('[data-guest]')){
-        g.disabled=busy||!!g.closest('.seat-card').querySelector('input:disabled');
+        g.disabled=!!g.closest('.seat-card').querySelector('input:disabled');
       }
       for(const b of els.hostPills.querySelectorAll('button')){
         const s=seatById(b.dataset.hostId);
-        b.disabled=busy||!eligible(s);
-        b.classList.toggle('unavailable',!eligible(s));
-        b.title=s.id==='nono'?(nonoReason()||'非诺诺本人 · 借用 DeepSeek 官方 API，仅主持') : !s.key?'尚未配置 Key':!eligible(s)?'请先开启特邀嘉宾':busy?'本轮进行中':'';
+        const ok=eligible(s);
+        b.disabled=!ok;
+        b.classList.toggle('unavailable',!ok);
+        b.title=s.id==='nono'?(nonoReason()||(balanceUnavailable('nono')?'余额不可用':'非诺诺本人 · 借用 DeepSeek 官方 API，仅主持')) : !s.key?'尚未配置 Key':balanceUnavailable(s.id)?'余额不可用':isInviteOnly(s)&&!s.guest?'请先开启特邀嘉宾':'';
       }
       for(const card of els.apiList.querySelectorAll('[data-seat-card]')){
         const s=seatById(card.dataset.seatCard);
         card.classList.toggle('unconfigured',!s.key);
       }
-      const host=seatById(state.hostId);
+      const host=seatById(state.hostId)||state.seats[0];
       if($('nonoStatus')){
         $('nonoStatus').textContent=nonoReason()||'复用 DeepSeek 官方 API · '+seatById('deepseek').model+' · 仅读取共享笔记作为个人记忆';
         $('nonoStatus').classList.toggle('unready',!!nonoReason());
       }
       const plan=r?.plan||makePlan(state.hostId);
-      $('order').textContent=(!r&&!eligible(host))?(host.id==='nono'?nonoReason():'请配置 '+host.name+' 或选择已启用的主持人。'):
-        (r?'本轮 · ':'')+plan.map((id,i)=>seatById(id).name+(i===0?' 开场':i===plan.length-1?' 总结':'')).join('  →  ');
+      let orderText='';
+      if(!plan.length){
+        orderText=host.id==='nono'?(nonoReason()||'余额不可用'):'请配置 '+host.name+' 或选择已启用的主持人。';
+      }else{
+        orderText=(r?'本轮 · ':'')+plan.map((id,i)=>{const seat=seatById(id);return (seat?seat.name:id)+(i===0?' 开场':i===plan.length-1?' 总结':'');}).join('  →  ');
+        if(r&&!samePlan(r.plan,makePlan(state.hostId)))orderText+='（阵容已修改，下一轮生效）';
+      }
+      $('order').textContent=orderText;
       els.hostDot.style.filter=eligible(seatById(r?.plan[0]||state.hostId))?'':'grayscale(1)';
     }
     function taskFor(r){
@@ -2151,39 +2651,60 @@ self.onmessage=({data})=>{
         }
       }
     }
+    function newRun(hostId,serious,start){
+      const plan=makePlan(hostId);
+      return {serious:serious,plan:plan,start:start,index:0,invited:plan.filter(id=>isInviteOnly(seatById(id)))};
+    }
     function waiting(id){
       const start=performance.now();
       const el=$('waiting');
-      const tick=()=>el.textContent=seatById(id).name+' 思考中…已等 '+Math.floor((performance.now()-start)/1000)+' 秒';
+      const tick=()=>el.textContent=seatLabel(seatById(id))+' 思考中…已等 '+Math.floor((performance.now()-start)/1000)+' 秒';
       tick();el.hidden=false;
-      els.messageList.scrollTop=els.messageList.scrollHeight;
+      if(followLatest)scrollToLatest();else els.messageList.scrollTop=guardScrollTop;
+      renderStatusStrip();
       const timer=setInterval(tick,250);
-      return ()=>{clearInterval(timer);el.hidden=true;el.textContent='';};
+      return ()=>{clearInterval(timer);el.hidden=true;el.textContent='';if(followLatest)scrollToLatest();};
     }
     async function sendMessage(retry=false){
       const topic=getActiveTopic(), last=topic.messages.at(-1);
       if(busy||retry!==((last?.role==='error'&&!last.skipped)))return;
       if(retry){
         if(!topic.run){
+          if(!eligible(seatById(last.seatId))){
+            showStatus();
+            const card=last.seatId==='nono'?els.apiList.querySelector('.seat-card.nono'):els.apiList.querySelector('[data-seat-card="'+last.seatId+'"]');
+            if(card){try{card.scrollIntoView({block:'center'});}catch(e){}}
+            return;
+          }
           // 第一步留下的单席失败记录
-          topic.run={serious:state.serious,plan:makePlan(last.seatId),start:topic.messages.length-2,index:0};
+          topic.run=newRun(last.seatId,state.serious,topic.messages.length-2);
         }
+        if(!Array.isArray(topic.run.invited))topic.run.invited=topic.run.plan.filter(id=>isInviteOnly(seatById(id)));
         topic.messages.pop();
+        saveState();
       }else{
         const text=els.messageInput.value.trim();
         if(picking||(!text&&!draft))return;
         if(!eligible(seatById(state.hostId))){
-          showStatus();$('order').scrollIntoView({block:'center'});return;
+          showStatus();
+          try{els.hostPills.scrollIntoView({block:'center'});}catch(e){}
+          return;
         }
-        topic.run={serious:state.serious,plan:makePlan(state.hostId),start:topic.messages.length,index:0};
+        const run=newRun(state.hostId,state.serious,topic.messages.length);
+        if(!run.plan.length){showStatus();return;}
+        topic.run=run;
         if(state.serious)(topic.seriousStarts??=[]).push(topic.messages.length);
         (topic.sent??={})[topic.messages.length]=Date.now();
         if(draft){
-          topic.messages.push({text:'[发送了图片]'+(text?'\n'+text:''),attachment:draft.id,label:draft.label});
-          drafts.delete(topic.id);draft=null;displayDraft();
+          const photo={text:'[发送了图片]'+(text?'\n'+text:''),attachment:draft.id,label:draft.label};
+          if(draft.w>0&&draft.h>0){photo.photoW=draft.w;photo.photoH=draft.h;}
+          topic.messages.push(photo);
+          drafts.delete(topic.id);draft=null;photoNotice='';displayDraft();
         }else topic.messages.push(myMsg(text));
+        clearTopicDraft(topic);
         scheduleNotes(topic);
         els.messageInput.value='';autoGrowInput();
+        saveState();
       }
       busy=true;
       updateSendState();
@@ -2198,7 +2719,7 @@ self.onmessage=({data})=>{
           const stop=waiting(id);
           let reply;
           try{
-            if(isInviteOnly(seatById(id))&&!seatById(id).guest){
+            if(isInviteOnly(seatById(id))&&!(r.invited||[]).includes(id)){
               reply=seatMsg(id,'error','本轮已邀请 '+seatById(id).name+'，请开启特邀后重试。');
             }else{
               const fields={stage,serious:!!r.serious,message:promptFor(topic,r)};
@@ -2225,8 +2746,8 @@ self.onmessage=({data})=>{
         els.topicList.inert=false;
         els.newTopicBtn.disabled=false;
         saveState();renderChatHeader();renderMessages(true);
-        if(ui.view==='status')ui.chatScrollTop=1e7;
-        else els.messageInput.focus();
+        if(ui.view==='status')ui.chatScrollTop=followLatest?els.messageList.scrollHeight:els.messageList.scrollTop;
+        else if(followLatest)els.messageInput.focus();
       }
     }
     function applySeriousUI() {
@@ -2266,7 +2787,7 @@ self.onmessage=({data})=>{
       var btn = event.target.closest('[data-host-id]');
       if (!btn) return;
       var id = btn.getAttribute('data-host-id');
-      if (busy || !eligible(seatById(id)) || state.hostId === id) return;
+      if (!eligible(seatById(id)) || state.hostId === id) return;
       state.hostId = id;
       saveState();
       syncHostPills();
@@ -2279,16 +2800,47 @@ self.onmessage=({data})=>{
         [['unknown','未知'],['yes','支持'],['no','不支持']].map(([k,v])=>'<option value="'+k+'" '+(k===s.vision?'selected':'')+'>'+v+'</option>').join('')+
         '</select></label><span id="bal-'+id+'">余额 未知</span><button class="mini-btn" data-refresh="'+id+'">刷新</button></div>';
     }
+    const balanceState={rev:{},busy:{},data:{},unavailable:{}};
+    function balanceText(data){
+      const raw=data&&typeof data.balance==='string'?data.balance.trim():'';
+      const reason=data&&typeof data.reason==='string'?data.reason.trim():'';
+      return '余额 '+(raw||'未知')+(reason?' · '+reason:'');
+    }
+    function balanceControls(id){
+      return [els.apiList.querySelector('[data-refresh="'+id+'"]'),document.querySelector('[data-quota-refresh="'+id+'"]')].filter(Boolean);
+    }
+    function paintBalance(id,text){
+      const seatBal=$('bal-'+id),quotaBal=$('quota-'+id);
+      if(seatBal)seatBal.textContent=text;
+      if(quotaBal)quotaBal.textContent=text;
+    }
+    function resetBalance(id){
+      balanceState.rev[id]=(balanceState.rev[id]||0)+1;
+      balanceState.busy[id]=false;
+      delete balanceState.data[id];
+      delete balanceState.unavailable[id];
+      paintBalance(id,'余额 未知');
+      balanceControls(id).forEach(b=>b.disabled=false);
+    }
     async function refresh(id){
-      const el=$('bal-'+id),btn=els.apiList.querySelector('[data-refresh="'+id+'"]');
-      if(btn.disabled)return;
-      btn.disabled=true;el.textContent='余额查询中…';
-      const rev=el.dataset.rev;
+      if(id==='nono'||!seatById(id)||balanceState.busy[id])return;
+      const rev=balanceState.rev[id]=(balanceState.rev[id]||0)+1;
+      balanceState.busy[id]=true;
+      balanceControls(id).forEach(b=>b.disabled=true);
+      paintBalance(id,'余额查询中…');
+      let text='余额 未知',data=null;
       try{
-        const data=id==='nono'?{}:await native('balance',id);
-        if(rev===el.dataset.rev)el.textContent='余额 '+(data?.balance||'未知')+(data?.reason?' · '+data.reason:'');
-      }catch{el.textContent='余额 未知';}
-      finally{btn.disabled=false;}
+        data=await native('balance',id);
+        text=balanceText(data);
+      }catch{text='余额 未知';}
+      if(balanceState.rev[id]!==rev)return;
+      balanceState.data[id]=data;
+      balanceState.unavailable[id]=balanceUnavailableFrom(data);
+      paintBalance(id,text);
+      balanceState.busy[id]=false;
+      balanceControls(id).forEach(b=>b.disabled=false);
+      if(ensureHost())saveState();
+      syncHostPills();renderChatHeader();
     }
     function renderApiSeats(){
       els.apiList.innerHTML=state.seats.map(s=>{
@@ -2303,7 +2855,7 @@ self.onmessage=({data})=>{
           '</div>'+photoPrefs(s)+'<div class="attempt"><span role="status"></span><button class="mini-btn" data-undo hidden>撤销</button><button class="mini-btn" data-clear>清除配置</button><button class="mini-btn primary" data-save>保存</button></div></div>';
       }).join('');
     }
-    async function configure(s,action){
+    async function configure(s,action,initial=false){
       const id=s.id, card=els.apiList.querySelector('[data-seat-card="'+id+'"]');
       const hint=card.querySelector('[role=status]'), badge=card.querySelector('.key-badge');
       const key=$('key-'+id), model=$('model-'+id), url=$('url-'+id);
@@ -2314,8 +2866,7 @@ self.onmessage=({data})=>{
       hint.classList.toggle('warn',!!result.error);
       if(result.error){hint.textContent=result.error;return;}
       card.querySelector('[data-undo]').hidden=true;
-      const bal=$('bal-'+id);
-      bal.dataset.rev=String(Number(bal.dataset.rev||0)+1);bal.textContent='余额 未知';
+      resetBalance(id);
       if(action==='clear'||(action==='save'&&s.key&&(s.url!==result.url||s.model!==result.model))){
         s.vision='unknown';card.querySelector('select').value='unknown';saveState();
       }
@@ -2324,11 +2875,13 @@ self.onmessage=({data})=>{
       if(!s.key&&!s.model&&!s.url&&def&&def.model)s.model=def.model;
       model.value=s.model;url.value=s.url;key.value='';
       key.placeholder=s.key||'输入 API Key';
-      participantUI();
+      if(!initial&&ensureHost())saveState();
       badge.textContent=s.key?'已配置':'未配置';
       badge.className='key-badge '+(s.key?'ok':'miss');
       card.querySelector('[data-clear]').hidden=!s.key;
       hint.textContent=s.key?'已加密保存 · Key 留空可沿用':(id==='gemini'?'官方使用 Google 原生接口':id==='claude'?'OpenAI 兼容接口 · 留空走官方，可填中转地址':'自定义地址使用 OpenAI 兼容接口');
+      syncHostPills();
+      renderChatHeader();
     }
     function onApiInput(e){
       if(e.target.dataset.vision){
@@ -2344,11 +2897,10 @@ self.onmessage=({data})=>{
       if(btn.dataset.refresh){refresh(btn.dataset.refresh);return;}
       const seat=seatById(btn.closest('.seat-card').dataset.seatCard);
       if(btn.hasAttribute('data-guest')){
-        if(busy)return;
         seat.guest=!seat.guest;
         btn.setAttribute('aria-checked',seat.guest);
-        if(!seat.guest&&state.hostId===seat.id)state.hostId='gemini';
-        syncHostPills();renderChatHeader();saveState();
+        if(!seat.guest)ensureHost();
+        saveState();syncHostPills();renderChatHeader();
       }else if(btn.hasAttribute('data-save'))configure(seat,'save');
       else if(btn.hasAttribute('data-undo'))configure(seat,'load');
       else if(confirm('清除 '+seat.name+' 的 Key、模型名和地址？'))configure(seat,'clear');
@@ -2392,6 +2944,7 @@ self.onmessage=({data})=>{
           '<button type="button" class="topic-main" data-action="switch-topic" data-id="' + idAttr + '" aria-current="' + (isActive ? 'true' : 'false') + '">' +
             '<span class="topic-radio" aria-hidden="true"></span>' +
             '<span class="topic-name">' + escapeHtml(topic.name) + '</span>' +
+            (topic.draft ? '<span class="topic-draft">草稿</span>' : '') +
             (isActive ? '<span class="topic-current">当前</span>' : '') +
           '</button>' +
           '<div class="topic-actions">' +
@@ -2454,11 +3007,14 @@ self.onmessage=({data})=>{
       if (edit.mode === 'create') {
         var name = raw || edit.fallbackName;
         var newId = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-        state.topics.unshift({ id: newId, name: name, stamp: '', round: '', messages: [] });
+        leaveActiveTopicForSwitch();
+        state.topics.unshift({ id: newId, name: name, stamp: '', round: '', draft: '', messages: [] });
         state.activeTopicId = newId;
         ui.topicEdit = null;
+        resetFollowForTopic();
         saveState();
         renderTopics();
+        loadTopicDraft(getActiveTopic());
         renderChatHeader();
         renderMessages(true);
       } else if (edit.mode === 'rename') {
@@ -2482,9 +3038,13 @@ self.onmessage=({data})=>{
       if (!exists) return;
       ui.topicEdit = null;
       ui.confirmDeleteId = null;
+      if (id === state.activeTopicId) { renderTopics(); return; }
+      leaveActiveTopicForSwitch();
       state.activeTopicId = id;
       saveState();
+      resetFollowForTopic();
       renderTopics();
+      loadTopicDraft(getActiveTopic());
       renderChatHeader();
       renderMessages(true);
     }
@@ -2515,6 +3075,8 @@ self.onmessage=({data})=>{
         return;
       }
       var wasActive = state.activeTopicId === ui.confirmDeleteId;
+      const activePhoto = wasActive && !!draft;
+      if (wasActive && draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = 0; }
       queued.delete(state.topics[idx].id);
       const removed=state.topics.splice(idx,1)[0];
       if(drafts.has(removed.id)){
@@ -2522,11 +3084,17 @@ self.onmessage=({data})=>{
         drafts.delete(removed.id);
       }
       ui.confirmDeleteId = null;
-      if (wasActive) state.activeTopicId = state.topics[0].id;
+      if (wasActive) {
+        state.activeTopicId = state.topics[0].id;
+        draft = null;
+        photoNotice = activePhoto ? '未发送图片已随话题删除，请重新选择' : '';
+        resetFollowForTopic();
+      }
       saveState();
       if(!$('storageFault').textContent)for(const msg of removed.messages)if(msg.attachment)native('removePhoto','',{photoId:msg.attachment});
       renderTopics();
       if (wasActive) {
+        loadTopicDraft(getActiveTopic());
         renderChatHeader();
         renderMessages(true);
       }
@@ -2568,11 +3136,12 @@ self.onmessage=({data})=>{
     /* ---------------- 视图切换 / 全局事件 ---------------- */
     function showStatus() {
       if (ui.view === 'status') return;
+      flushTopicDraft();
       ui.chatScrollTop = els.messageList.scrollTop;
       els.viewChat.hidden = true;
       els.viewStatus.hidden = false;
       ui.view = 'status';
-      renderNotebook();
+      renderTopics();
       try { els.closeStatusBtn.focus({ preventScroll: true }); } catch (err) { els.closeStatusBtn.focus(); }
     }
     function showChat() {
@@ -2588,7 +3157,9 @@ self.onmessage=({data})=>{
       els.viewStatus.hidden = true;
       els.viewChat.hidden = false;
       ui.view = 'chat';
-      els.messageList.scrollTop = busy?els.messageList.scrollHeight:ui.chatScrollTop;
+      if (followLatest) scrollToLatest();
+      else els.messageList.scrollTop = guardScrollTop;
+      updateNewMsgBar();
       try { els.openStatusBtn.focus({ preventScroll: true }); } catch (err) { els.openStatusBtn.focus(); }
     }
     var updateBusy=false, updateUrl='', updateName='';
@@ -2661,12 +3232,22 @@ self.onmessage=({data})=>{
     function bindEvents() {
       els.openStatusBtn.addEventListener('click', showStatus);
       els.closeStatusBtn.addEventListener('click', showChat);
+      if (els.stripToggle) els.stripToggle.addEventListener('click', function () {
+        ui.stripOpen = !ui.stripOpen;
+        renderStatusStrip();
+      });
+      if (els.stripBody) els.stripBody.addEventListener('click', function (event) {
+        var btn = event.target.closest('[data-strip-jump]');
+        if (!btn) return;
+        jumpFromStrip(btn.getAttribute('data-strip-jump'), btn.getAttribute('data-strip-seat'));
+      });
       els.seriousToggle.addEventListener('click', function () {
         state.serious = !state.serious;
         applySeriousUI();
         saveState();
       });
       els.messageInput.addEventListener('input', function () {
+        scheduleTopicDraftSave();
         updateSendState();
         autoGrowInput();
       });
@@ -2717,20 +3298,29 @@ self.onmessage=({data})=>{
       startNotes();
       renderHostPills();
       renderApiSeats();
-      state.seats.filter(s=>s.id!=='nono').forEach(s=>configure(s,'load'));
+      bindDraftLifecycle();
+      setupScrollGuard();
+      resetFollowForTopic();
+      loadTopicDraft(getActiveTopic());
+      renderTopics();
+      renderChatHeader();
+      const loads=state.seats.filter(s=>s.id!=='nono').map(s=>configure(s,'load',true));
+      Promise.all(loads).then(function(){
+        const changed=ensureHost();
+        syncHostPills();
+        renderChatHeader();
+        if(changed)saveState();
+      });
+      renderMessages(true);
+      updateNewMsgBar();
+      bindEvents();
+      initUpdate();
+      saveState();
       els.messageList.addEventListener('click',e=>{
         const btn=e.target.closest('[data-copy]');if(btn){copyBlock(btn);return;}
         if(e.target.closest('[data-retry]'))sendMessage(true);
         if(e.target.closest('[data-config]'))showStatus();
       });
-      renderTopics();
-      renderChatHeader();
-      renderMessages(true);
-      updateSendState();
-      autoGrowInput();
-      bindEvents();
-      initUpdate();
-      saveState();
     }
     init();
   })();
