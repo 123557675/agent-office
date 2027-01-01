@@ -1,6 +1,12 @@
-# 智能体办公室 Android v1.4.0
+# 智能体办公室 Android v1.4.1
 
-包名 com.agentoffice.app，versionCode 8，最低 API 26，目标 API 35。手机页面以 assets/office.html 为准。源码包只含 Android 工程，已排除桌面模板、旧页面生成器、真实 Key、签名密钥库和构建产物。
+包名 com.agentoffice.app，versionCode 9，最低 API 26，目标 API 35。手机页面以 assets/office.html 为准。源码包只含 Android 工程，已排除桌面模板、旧页面生成器、真实 Key、签名密钥库和构建产物。
+
+## v1.4.1 单独追问
+
+长按席位发言，选择单独追问。输入框显示目标与被选原话。问答留在当前话题，追问只发送给被选席位。使用独立的 follow 请求和回复类型，不创建轮次。文字草稿保存被追问消息的索引，消息引用不复制到笔记。新附图仍用原视觉设置。凯撒的提问全文自动进入共享笔记，模型答复仅在手动引用并确认后进入共享笔记。
+
+复查时可在 android/ 运行 python tests/static_release.py 新版APK 原版源码ZIP。专项界面测试使用 Playwright，在安装 Playwright 并设置 CHROME_PATH 后执行 node tests/follow_acceptance.cjs。测试使用虚拟页面和模拟桥接，不需要真实 Key。
 
 ## v1.4.0 变更
 

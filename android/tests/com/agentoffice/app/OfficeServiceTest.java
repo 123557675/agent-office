@@ -440,6 +440,19 @@ public class OfficeServiceTest {
         String sys2 = ncsBody.getJSONArray("messages").getJSONObject(0).optString("content");
         check("nono casual summary system prompt", sys2.contains("你只负责收尾。根据本轮实际发言归纳要点、分歧和待确认之处。没有依据就说明，不替讨论席补答，不替用户做决定。闲聊模式，像朋友说话，不堆术语，含标点最多120字。") && sys2.endsWith("\n共享笔记本：[]") && nonoCasualSummary.optString("role").equals("summary"));
 
+        int beforeAsk=captured.size();
+        JSONObject follow=send(svc,700,"nono","follow",false,"只问你","[]");
+        check("follow nono single request without final",captured.size()==beforeAsk+1 && "follow".equals(follow.optString("role")) && last().body.contains("单独追问") && !last().body.contains("你只负责收尾"));
+        OfficeService withPhoto=new OfficeService(store,(id,kb)->"QUJDRA==");
+        JSONObject fields=new JSONObject().put("stage","follow").put("message",new JSONObject().put("text","请解释"))
+            .put("photoId","LOCAL_TEST_ID").put("label","[图片：截图，5×6，约1 KB]");
+        for(String vision:new String[]{"unknown","no","yes"}){
+            int n=captured.size();
+            JSONObject res=call(withPhoto,701,"send","deepseek",fields.put("vision",vision));
+            String body=last().body;
+            check("follow photo "+vision,captured.size()==n+1 && "follow".equals(res.optString("role")) && !body.contains("LOCAL_TEST_ID") &&
+                ("yes".equals(vision)?body.contains("image_url")&&body.contains("QUJDRA=="):body.contains("5×6")&&!body.contains("image_url")&&!body.contains("QUJDRA==")));
+        }
         int beforeDiscuss = captured.size();
         JSONObject nonoDiscuss = send(svc, 93, "nono", "discuss", false, "x");
         check("nono discuss rejected without request", nonoDiscuss.optString("role").equals("error") && nonoDiscuss.optString("text").equals("诺诺仅负责主持开场和总结。") && captured.size() == beforeDiscuss);

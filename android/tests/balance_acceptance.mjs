@@ -304,7 +304,7 @@ async function main() {
   await waitFor(`!document.getElementById('viewStatus').hidden`, 3000, 'status view open');
 
   // ---------- initial state ----------
-  check('version note is v1.4.0', await evaluate(`document.getElementById('versionNote').textContent === '智能体办公室 · v1.4.0'`));
+  check('version note is v1.4.1', await evaluate(`document.getElementById('versionNote').textContent === '智能体办公室 · v1.4.1'`));
   check('balance card shows DeepSeek and 豆包 rows', await evaluate(`(function(){var c=document.getElementById('balanceCard');return !!c && c.querySelector('#balanceCardTitle').textContent==='余额' && !!c.querySelector('[data-quota="deepseek"]') && !!c.querySelector('[data-quota="doubao"]');})()`));
   check('quota rows start unknown with manual refresh buttons', await evaluate(`document.getElementById('quota-deepseek').textContent==='余额 未知' && document.getElementById('quota-doubao').textContent==='余额 未知' && !document.querySelector('[data-quota-refresh="deepseek"]').disabled && !document.querySelector('[data-quota-refresh="doubao"]').disabled`));
   check('seat-card balances mirror initial unknown', await evaluate(`document.getElementById('bal-deepseek').textContent==='余额 未知' && document.getElementById('bal-doubao').textContent==='余额 未知'`));

@@ -41,11 +41,11 @@ public class UpdateServiceTest {
         check("version older -> not newer", !AppVersion.isNewer("1.0.9", "1.1.0"));
         check("prerelease older than release", AppVersion.compare("1.1.0-beta.1", "1.1.0") < 0);
         check("missing patch treated as zero", AppVersion.compare("1.1", "1.1.0") == 0);
-        check("current version constant is 1.4.0", "1.4.0".equals(AppVersion.VERSION_NAME) && AppVersion.VERSION_CODE == 8);
+        check("current version constant is 1.4.1", "1.4.1".equals(AppVersion.VERSION_NAME) && AppVersion.VERSION_CODE == 9);
         check("update endpoint targets requested repo", AppVersion.LATEST_RELEASE_API.equals("https://api.github.com/repos/123557675/agent-office/releases/latest"));
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/ok", ex -> send(ex, 200, release("v1.4.1", "智能体办公室-Android-v1.4.1.apk")));
+        server.createContext("/ok", ex -> send(ex, 200, release("v1.4.2", "智能体办公室-Android-v1.4.2.apk")));
         server.createContext("/ok-other-name", ex -> send(ex, 200, release("v1.5.0", "agent-office-release.apk")));
         server.createContext("/same", ex -> send(ex, 200, release("v" + AppVersion.VERSION_NAME, "智能体办公室-Android-v" + AppVersion.VERSION_NAME + ".apk")));
         server.createContext("/old", ex -> send(ex, 200, release("v1.0.9", "智能体办公室-Android-v1.0.9.apk")));
@@ -61,8 +61,8 @@ public class UpdateServiceTest {
 
         JSONObject r = svc.check(base + "/ok");
         check("newer release -> status update", "update".equals(r.optString("status")));
-        check("newer release reports latest + current", "1.4.1".equals(r.optString("latest")) && AppVersion.VERSION_NAME.equals(r.optString("current")));
-        check("newer release picks preferred APK asset", "智能体办公室-Android-v1.4.1.apk".equals(r.optString("name")) && r.optString("url").contains("/releases/download/v1.4.1/") && r.optLong("size") == 123456);
+        check("newer release reports latest + current", "1.4.2".equals(r.optString("latest")) && AppVersion.VERSION_NAME.equals(r.optString("current")));
+        check("newer release picks preferred APK asset", "智能体办公室-Android-v1.4.2.apk".equals(r.optString("name")) && r.optString("url").contains("/releases/download/v1.4.2/") && r.optLong("size") == 123456);
 
         JSONObject other = svc.check(base + "/ok-other-name");
         check("fallback picks any .apk asset", "update".equals(other.optString("status")) && "agent-office-release.apk".equals(other.optString("name")));
