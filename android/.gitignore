@@ -1,0 +1,19 @@
+# build outputs
+build/
+*.apk
+*.idsig
+
+# local signing / encrypted config / logs
+*.keystore
+*.jks
+*.dat
+*.log
+tests/*.txt
+tests/build/
+node_modules/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

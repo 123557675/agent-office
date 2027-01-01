@@ -125,7 +125,7 @@ public final class UiMockServer {
             if (serious) {
                 if ("host".equals(stage)) return "认真模式，本轮目标：确定 30 分钟分享会主题与提纲。请各席给出结构完整、可落地的方案。";
                 if ("summary".equals(stage)) return "定版：主题《把 AI 接进日常工作流》，30 分钟。5 分钟开场，15 分钟演示会议纪要、周报润色、资料检索，10 分钟制定行动清单，周五复盘。";
-                return "Claude 主笔初稿：主题《把 AI 接进日常工作流》，按开场 5 分钟、演示 15 分钟、行动清单 10 分钟组织，会前准备脱敏样例数据。";
+                return "Claude 主笔初稿：主题《把 AI 接进日常工作流》，按开场 5 分钟、演示 15 分钟、行动清单 10 分钟组织。\n```\n主题：把 AI 接进日常工作流\n1. 开场 5 分钟\n2. 演示 15 分钟\n3. 行动清单 10 分钟\n```";
             }
             if ("host".equals(stage)) return "Claude 开场：今天聊 30 分钟部门分享会怎么定主题和提纲，大家直接给能落地的建议。";
             if ("summary".equals(stage)) return "总结：采用《把 AI 接进日常工作流》，5 分钟开场、15 分钟演示、10 分钟行动清单，周五复盘。";
@@ -208,6 +208,11 @@ public final class UiMockServer {
                     stage = "host";
                 } else if (prompt.contains("请根据本轮已有发言总结") || prompt.contains("请根据本轮初稿和审阅意见核实并定版")) {
                     stage = "summary";
+                }
+                String authHeader = ex.getRequestHeaders().getFirst("Authorization");
+                if ("Bearer sk-test-error".equals(authHeader)) {
+                    send(ex, 401, "application/json", "{\"error\":{\"type\":\"authentication_error\",\"code\":\"invalid_api_key\",\"message\":\"Incorrect API key provided: sk-test-error\"}}");
+                    return;
                 }
                 String reply = pickReply(seat, stage, serious);
                 Thread.sleep(180);

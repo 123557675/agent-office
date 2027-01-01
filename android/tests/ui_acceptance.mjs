@@ -157,6 +157,22 @@ async function shot(name) {
   console.log('SHOT ' + name);
 }
 
+async function longPressSelector(selector, index = 0, holdMs = 650) {
+  await evaluate(`(function(){ var els=document.querySelectorAll(${JSON.stringify(selector)}); var el=els[${index}]; if(!el) throw new Error('longpress target missing: '+${JSON.stringify(selector)}); el.scrollIntoView({block:'center'}); return true; })()`);
+  await sleep(180);
+  const pt = await evaluate(`(function(){ var els=document.querySelectorAll(${JSON.stringify(selector)}); var r=els[${index}].getBoundingClientRect(); return {x: Math.round(r.left + Math.min(r.width/2, 60)), y: Math.round(r.top + Math.min(r.height/2, 24))}; })()`);
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pt.x, y: pt.y, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
+  await sleep(holdMs);
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(150);
+}
+async function copiedCount() { return await evaluate(`window.__copiedTexts.length`); }
+async function lastCopied() { return await evaluate(`window.__copiedTexts[window.__copiedTexts.length - 1]`); }
+async function clickCopyMenuAndWait(prevCount) {
+  await evaluate(`document.querySelector('.bubble-copy-menu button').click(); true;`);
+  await waitFor(`window.__copiedTexts.length === ${prevCount + 1}`, 3000, 'clipboard captured');
+}
+
 async function main() {
   const webPort = await freePort();
   await startStatic(webPort);
@@ -196,7 +212,14 @@ async function main() {
   await send('Log.enable');
   await send('Runtime.addBinding', { name: '__officeBridgeSend' });
   await send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `window.OfficeBridge = { postMessage: function(raw) { window.__officeBridgeSend(String(raw)); } };`
+    source: `window.OfficeBridge = { postMessage: function(raw) { window.__officeBridgeSend(String(raw)); } };
+      window.__copiedTexts = [];
+      try {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: function(text) { window.__copiedTexts.push(String(text)); return Promise.resolve(); } }
+        });
+      } catch (e) {}`
   });
   await send('Emulation.setDeviceMetricsOverride', {
     width: VIEW_W, height: VIEW_H, deviceScaleFactor: DPR, mobile: true, screenWidth: VIEW_W, screenHeight: VIEW_H
@@ -252,10 +275,10 @@ async function main() {
   check('Claude host pill disabled before key', await evaluate(`document.querySelector('#hostPills [data-host-id="claude"]').disabled === true`));
 
   // Update card: version from native, check update, download error handling (mock bridge)
-  check('update card visible on Android bridge with version', await evaluate(`(function(){return !document.getElementById('updateCard').hidden && document.getElementById('appVersion').textContent === 'v1.1.0' && document.getElementById('versionNote').textContent === '智能体办公室 · v1.1.0';})()`));
+  check('update card visible on Android bridge with version', await evaluate(`(function(){return !document.getElementById('updateCard').hidden && document.getElementById('appVersion').textContent === 'v1.1.1' && document.getElementById('versionNote').textContent === '智能体办公室 · v1.1.1';})()`));
   await evaluate(`document.getElementById('checkUpdateBtn').click(); true;`);
   await waitFor(`document.getElementById('updateStatus').textContent.indexOf('发现新版本 v9.9.9') >= 0 && !document.getElementById('downloadUpdateBtn').hidden && !document.getElementById('checkUpdateBtn').disabled`, 5000, 'update found');
-  check('update found shows latest version and download button', await evaluate(`document.getElementById('downloadUpdateBtn').textContent === '下载并安装 v9.9.9' && document.getElementById('updateStatus').textContent.indexOf('当前 v1.1.0') >= 0`));
+  check('update found shows latest version and download button', await evaluate(`document.getElementById('downloadUpdateBtn').textContent === '下载并安装 v9.9.9' && document.getElementById('updateStatus').textContent.indexOf('当前 v1.1.1') >= 0`));
   await evaluate(`document.getElementById('downloadUpdateBtn').click(); true;`);
   await waitFor(`document.getElementById('updateStatus').textContent.indexOf('测试环境不下载 APK') >= 0 && !document.getElementById('downloadUpdateBtn').disabled`, 5000, 'download error shown');
   check('download failure shows message without crash', await evaluate(`document.getElementById('updateStatus').classList.contains('warn') && document.getElementById('updateStatus').textContent === '测试环境不下载 APK'`));
@@ -326,6 +349,34 @@ async function main() {
   check('casual replies are non-empty and not error', casualState.texts.length === 8 && casualState.texts.every(t => t.length > 5));
   check('casual summary is complete under 120-char limit', casualState.texts[7].indexOf('散会。') >= 0 && casualState.texts[7].length <= 120, casualState.texts[7].length + ' / ' + casualState.texts[7]);
   check('Nono non-person badge in chat', casualState.nonoBadge >= 2, casualState.nonoBadge);
+
+  // ---------- bubble copy: my bubble + seat bubble + selection CSS + drag cancel ----------
+  check('bubbles allow native text selection CSS', await evaluate(`(function(){ var b=document.querySelector('#messageList .bubble'); var s=getComputedStyle(b); return (s.userSelect || s.webkitUserSelect) === 'text'; })()`));
+  let cc = await copiedCount();
+  await longPressSelector('#messageList .msg-row.me .bubble', 0);
+  check('long press my bubble shows copy menu', await evaluate(`!!document.querySelector('.bubble-copy-menu') && !document.querySelector('.bubble-copy-menu').hidden && document.querySelector('.bubble-copy-menu button').textContent.trim() === '复制整条消息'`));
+  await clickCopyMenuAndWait(cc);
+  const myCopied = await lastCopied();
+  check('copy my bubble copies whole plain text + 已复制 toast', myCopied === question1 && await evaluate(`!!document.querySelector('.bubble-copy-toast.show') && document.querySelector('.bubble-copy-toast').textContent.trim() === '已复制'`), JSON.stringify(myCopied));
+  await sleep(250);
+  const hostText = await evaluate(`document.querySelector('#messageList .msg-row[data-kind="host"] .bubble').closest('.msg-row').getAttribute('data-msg-text')`);
+  cc = await copiedCount();
+  await longPressSelector('#messageList .msg-row[data-kind="host"] .bubble', 0);
+  check('long press seat bubble shows copy menu', await evaluate(`!document.querySelector('.bubble-copy-menu').hidden`));
+  await clickCopyMenuAndWait(cc);
+  const seatCopied = await lastCopied();
+  check('copy seat bubble copies whole plain text', seatCopied === hostText && hostText.length > 10, JSON.stringify({copied: seatCopied.slice(0, 30), len: hostText.length}));
+  await sleep(250);
+  // drag gesture (scroll / selection) must not trigger the copy menu
+  const bpt = await evaluate(`(function(){ var r=document.querySelector('#messageList .msg-row[data-kind="host"] .bubble').getBoundingClientRect(); return {x: Math.round(r.left + 40), y: Math.round(r.top + 20)}; })()`);
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bpt.x, y: bpt.y, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
+  await sleep(120);
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: bpt.x + 5, y: bpt.y + 60, id: 1, radiusX: 2, radiusY: 2, force: 1 }] });
+  await sleep(600);
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(150);
+  check('drag gesture does not trigger copy menu', await evaluate(`!document.querySelector('.bubble-copy-menu') || document.querySelector('.bubble-copy-menu').hidden`));
+
   // shared notebook worker should extract the two facts from the user's first message
   await waitFor(`/^[1-9]/.test(document.getElementById('noteCount').textContent)`, 5000, 'notes worker finished');
   const noteCount = await evaluate(`document.getElementById('noteCount').textContent`);
@@ -493,6 +544,54 @@ async function main() {
     };
   })()`);
   check('Claude is 主笔 in serious mode (host + 主笔 + 定版)', claudeWriterState.rows === 28 && claudeWriterState.error === 0 && claudeWriterState.claudeBadge === '主笔' && claudeWriterState.duty.length === 1 && claudeWriterState.duty[0] === '主笔' && claudeWriterState.summaryBadge === '定版' && claudeWriterState.claudeText.indexOf('Claude 主笔初稿') >= 0, JSON.stringify({rows:claudeWriterState.rows,error:claudeWriterState.error,roles:claudeWriterState.roundRoles,claudeBadge:claudeWriterState.claudeBadge,duty:claudeWriterState.duty,summaryBadge:claudeWriterState.summaryBadge}));
+
+  // ---------- Claude 主笔气泡含代码块：代码块一键复制仍可用；长按复制整条消息保留原始纯文本 ----------
+  const claudeRowIdx = await evaluate(`Array.from(document.querySelectorAll('#messageList .msg-row')).findIndex(function(r){ return (r.getAttribute('data-msg-text') || '').indexOf('Claude 主笔初稿') === 0; })`);
+  const codeMeta = await evaluate(`(function(){
+    var rows=document.querySelectorAll('#messageList .msg-row');
+    var row=rows[${claudeRowIdx}];
+    var btn=row ? row.querySelector('.snippet button[data-copy]') : null;
+    var code=row ? row.querySelector('.snippet code') : null;
+    return {idx:${claudeRowIdx}, hasSnippet:!!(row&&row.querySelector('.snippet')), hasBtn:!!btn, btnText:btn?btn.textContent.trim():'', codeText:code?code.textContent:''};
+  })()`);
+  check('Claude 主笔 bubble renders code block with original copy button', codeMeta.idx === 26 && codeMeta.hasSnippet && codeMeta.hasBtn && codeMeta.btnText === '复制' && codeMeta.codeText.indexOf('主题：把 AI 接进日常工作流') >= 0, JSON.stringify(codeMeta));
+  cc = await copiedCount();
+  await evaluate(`document.querySelectorAll('#messageList .msg-row')[${claudeRowIdx}].querySelector('.snippet button[data-copy]').click(); true;`);
+  await waitFor(`window.__copiedTexts.length === ${cc + 1}`, 3000, 'code block copied');
+  await sleep(100);
+  const codeCopied = await lastCopied();
+  const codeBtnText = await evaluate(`document.querySelectorAll('#messageList .msg-row')[${claudeRowIdx}].querySelector('.snippet button[data-copy]').textContent.trim()`);
+  check('code block one-click copy still works', codeCopied === codeMeta.codeText && codeBtnText === '已复制', JSON.stringify({codeCopied, codeBtnText}));
+  await sleep(250);
+  const claudeRaw = await evaluate(`document.querySelectorAll('#messageList .msg-row')[${claudeRowIdx}].getAttribute('data-msg-text')`);
+  cc = await copiedCount();
+  await longPressSelector('#messageList .msg-row .bubble', claudeRowIdx);
+  check('long press Claude bubble shows copy menu', await evaluate(`!document.querySelector('.bubble-copy-menu').hidden`));
+  await sleep(150);
+  await shot('10-气泡长按复制菜单.png');
+  await clickCopyMenuAndWait(cc);
+  const claudeCopied = await lastCopied();
+  check('copy Claude bubble copies entire raw plain text incl code fences', claudeCopied === claudeRaw && claudeCopied.indexOf('```') >= 0 && claudeCopied.indexOf('Claude 主笔初稿') === 0 && await evaluate(`!!document.querySelector('.bubble-copy-toast.show') && document.querySelector('.bubble-copy-toast').textContent.trim() === '已复制'`), JSON.stringify({len: claudeCopied.length, head: claudeCopied.slice(0, 24)}));
+  await sleep(120);
+  await shot('11-已复制提示.png');
+
+  // ---------- error bubble copy ----------
+  await evaluate(`document.getElementById('openStatusBtn').click(); true;`);
+  await waitFor(`!document.getElementById('viewStatus').hidden`, 3000, 'status view for error test');
+  await configureSeat('claude', 'claude-opus-4-8', 'sk-test-error');
+  await evaluate(`document.getElementById('closeStatusBtn').click(); true;`);
+  await waitFor(`!document.getElementById('viewChat').hidden`, 3000, 'chat view for error test');
+  await evaluate(`(function(){ var i=document.getElementById('messageInput'); i.value='触发报错气泡复制测试'; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
+  await evaluate(`document.getElementById('sendBtn').click(); true;`);
+  await waitFor(`document.querySelectorAll('#messageList .msg-row').length === 31 && document.querySelectorAll('#messageList .msg-row[data-kind="error"]').length === 1 && document.getElementById('sendBtn').textContent === '发送' && document.getElementById('waiting').hidden`, 25000, 'error round finish');
+  const errRaw = await evaluate(`document.querySelector('#messageList .msg-row[data-kind="error"]').getAttribute('data-msg-text')`);
+  check('error bubble carries title + detail plain text', errRaw.indexOf('Key 无效') === 0 && errRaw.indexOf('HTTP 401') > 0 && errRaw.indexOf('\n') > 0, JSON.stringify(errRaw.slice(0, 90)));
+  cc = await copiedCount();
+  await longPressSelector('#messageList .msg-row[data-kind="error"] .bubble', 0);
+  check('long press error bubble shows copy menu', await evaluate(`!document.querySelector('.bubble-copy-menu').hidden`));
+  await clickCopyMenuAndWait(cc);
+  const errCopied = await lastCopied();
+  check('copy error bubble copies title + detail plain text', errCopied === errRaw && errCopied.indexOf('HTTP 401') > 0 && errCopied.indexOf('\n') > 0, JSON.stringify(errCopied.slice(0, 90)));
 
   check('no page runtime errors / CSP errors', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 500));
 

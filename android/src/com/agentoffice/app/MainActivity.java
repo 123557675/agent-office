@@ -306,7 +306,6 @@ public class MainActivity extends Activity {
             } catch (Throwable t) {
                 Log.w(TAG, "autofill failed: " + t.getClass().getSimpleName());
             }
-            wv.setOnLongClickListener(v -> true);
             wv.addJavascriptInterface(new Bridge(this), "OfficeBridge");
             wv.setWebViewClient(new LocalClient());
             wv.setWebChromeClient(new OfficeChromeClient());
