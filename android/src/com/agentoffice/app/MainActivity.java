@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installLogSink();
+        photos=new PhotoStore(getApplicationContext());
         try {
             Log.i(TAG, "onCreate device=" + Build.MANUFACTURER + " " + Build.MODEL
                     + " api=" + Build.VERSION.SDK_INT + " release=" + Build.VERSION.RELEASE
@@ -299,7 +301,7 @@ public class MainActivity extends Activity {
             };
         }
         try {
-            OfficeService created = new OfficeService(store);
+            OfficeService created = new OfficeService(store,photos::encode);
             Log.i(TAG, "service ready");
             return created;
         } catch (Throwable t) {
@@ -643,11 +645,44 @@ public class MainActivity extends Activity {
     }
 
     /** Runs on an io thread. Handles version/update actions locally, everything else via OfficeService. */
+    private PhotoStore photos;
+    private long pickerSeq;
+    private void photoReply(long seq,JSONObject result){
+        deliver(wrapResponse(seq,result).toString());
+    }
+    private void pick(long seq){
+        if(pickerSeq!=0){photoReply(seq,updateError("请先完成上一次选择。"));return;}
+        pickerSeq=seq;
+        try{
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),130);
+        }catch(Exception e){
+            pickerSeq=0;
+            photoReply(seq,updateError("无法打开系统相册。"));
+        }
+    }
+    @Override protected void onActivityResult(int code,int status,Intent data){
+        super.onActivityResult(code,status,data);
+        if(code!=130||pickerSeq==0)return;
+        long seq=pickerSeq;
+        pickerSeq=0;
+        Uri uri=data==null?null:data.getData();
+        if(status!=RESULT_OK||uri==null){photoReply(seq,new JSONObject());return;}
+        io.execute(()->{
+            try{photoReply(seq,photos.importPhoto(uri));}
+            catch(Throwable t){photoReply(seq,updateError("导入失败，请检查格式、剩余空间或换用较小图片。"));}
+        });
+    }
+
     private JSONObject handleBridgeRequest(String raw) {
         try {
             JSONObject req = new JSONObject(raw);
             long seq = req.optLong("seq", 0);
             String action = req.optString("action", "");
+            if ("removePhoto".equals(action)){
+                try{photos.remove(req.optString("photoId"));}catch(Exception e){return wrapResponse(seq,updateError("图片删除失败"));}
+                return wrapResponse(seq,new JSONObject());
+            }
             if ("getVersion".equals(action)) {
                 JSONObject result = new JSONObject();
                 result.put("version", AppVersion.VERSION_NAME);
@@ -695,6 +730,16 @@ public class MainActivity extends Activity {
     /** Called on the WebView JavaBridge thread. Must never log raw or touch WebView directly. */
     void onBridgeMessage(final String raw) {
         if (destroyed || raw == null) return;
+        if(raw.contains("pickPhoto")){
+            try{
+                JSONObject req=new JSONObject(raw);
+                if("pickPhoto".equals(req.optString("action"))){
+                    long seq=req.getLong("seq");
+                    postToUi(()->pick(seq));
+                    return;
+                }
+            }catch(Exception ignored){}
+        }
         if (service == null && updateManager == null) {
             deliverServiceUnavailable(raw);
             return;
@@ -742,6 +787,8 @@ public class MainActivity extends Activity {
                 if (ORIGIN.equals(url) || "https://office.invalid".equals(url)) {
                     return assetResponse("office.html", "text/html", "utf-8", true);
                 }
+                if(url.startsWith(ORIGIN+"photo/")||url.startsWith(ORIGIN+"thumb/"))
+                    return photos.open(uri.getLastPathSegment(),url.startsWith(ORIGIN+"photo/"));
                 if (url.startsWith(AVATAR_PREFIX)) {
                     String name = url.substring(AVATAR_PREFIX.length());
                     if (AVATARS.contains(name)) {

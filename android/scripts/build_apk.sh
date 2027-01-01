@@ -39,7 +39,7 @@ ANDROID_JAR="${ANDROID_JAR:-$SDK/platforms/android-35/android.jar}"
 JAVAC="$JAVA_HOME/bin/javac"
 KEYTOOL="$JAVA_HOME/bin/keytool"
 KS="${SIGNING_KEYSTORE:-$PROJ/scripts/office-release.keystore}"
-KS_PASS="${SIGNING_STORE_PASS:-office-local-sign}"
+KS_PASS="${SIGNING_STORE_PASS:?Set SIGNING_STORE_PASS}"
 KS_ALIAS="${SIGNING_KEY_ALIAS:-office}"
 
 # Version is defined once in AppVersion.java; the manifest must stay in sync.
@@ -83,13 +83,14 @@ find build/classes -name '*.class' > build/classes.txt
 "$BT/d8" --release --lib "$ANDROID_JAR" --min-api 26 --output build/dex @build/classes.txt
 
 echo "[5/6] package + zipalign"
-cp build/base.apk build/unaligned.apk
 python3 - <<'PY'
 import zipfile
 from pathlib import Path
 apk = Path('build/unaligned.apk')
 dex = Path('build/dex/classes.dex')
-with zipfile.ZipFile(apk, 'a', zipfile.ZIP_DEFLATED) as z:
+with zipfile.ZipFile('build/base.apk') as base, zipfile.ZipFile(apk, 'w', zipfile.ZIP_DEFLATED) as z:
+    for item in base.infolist():
+        z.writestr(item.filename, base.read(item), compress_type=item.compress_type)
     z.write(dex, 'classes.dex')
 print('classes.dex added:', dex.stat().st_size, 'bytes')
 PY
@@ -98,12 +99,11 @@ PY
 echo "[6/6] sign"
 APK_OUT="build/office-android-${VER_NAME}.apk"
 if [ ! -f "$KS" ]; then
-  "$KEYTOOL" -genkeypair -keystore "$KS" -storepass "$KS_PASS" -keypass "$KS_PASS" \
-    -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Agent Office, OU=Personal, O=Personal, L=Local, ST=Local, C=CN" >/dev/null 2>&1
+  echo "Supply original SIGNING_KEYSTORE" >&2
+  exit 1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KS_ALIAS" \
-  --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+  --ks-pass env:SIGNING_STORE_PASS --key-pass env:SIGNING_STORE_PASS \
   --out "$APK_OUT" build/aligned.apk
 
 echo "== verify =="

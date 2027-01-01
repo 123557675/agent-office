@@ -56,7 +56,11 @@ public final class OfficeService {
 
     private final ConfigStore store;
 
-    public OfficeService(ConfigStore store) {
+    interface Images { String encode(String id,int kb)throws Exception; }
+    private final Images images;
+    public OfficeService(ConfigStore store) {this(store,null);}
+    OfficeService(ConfigStore store,Images images) {
+        this.images=images;
         this.store = store;
     }
 
@@ -72,7 +76,9 @@ public final class OfficeService {
             if (!ROUTES.containsKey(id) && !("nono".equals(id) && "send".equals(action))) {
                 return null;
             }
-            if ("load".equals(action)) {
+            if ("balance".equals(action)) {
+                result=balance(loadConfig(id));
+            } else if ("load".equals(action)) {
                 result = publicConfig(loadConfig(id));
             } else if ("save".equals(action) || "clear".equals(action)) {
                 result = save(id, req);
@@ -83,7 +89,7 @@ public final class OfficeService {
                 String stage = read(req, "stage");
                 boolean serious = Boolean.TRUE.equals(req.opt("serious"));
                 String notebook = read(req, "notebook");
-                result = send(id, text, stage, serious, notebook);
+                result = send(id, text, stage, serious, notebook,req);
             } else {
                 return null;
             }
@@ -91,7 +97,7 @@ public final class OfficeService {
             Diag.w("OfficeService", "handleRequest failed: " + e.getClass().getSimpleName());
             result = new JSONObject();
             try {
-                result.put("error", LOCAL_STORE_ERROR);
+                result.put("error", e instanceof OutOfMemoryError?"内存不足，请缩小图片后重试。":LOCAL_STORE_ERROR);
             } catch (Exception ignored) {}
         }
         JSONObject resp = new JSONObject();
@@ -357,6 +363,54 @@ public final class OfficeService {
         }
     }
 
+    static String balanceEndpoint(String base)throws Exception {
+        URI uri=new URI(base);
+        if(!validBaseUrl(base)||!"https".equalsIgnoreCase(uri.getScheme())||uri.getPort()!=-1)return "";
+        String host=uri.getHost().toLowerCase(java.util.Locale.ROOT);
+        if(!java.util.Arrays.asList("","/","/v1","/v1/").contains(uri.getRawPath()))return "";
+        if(host.equals("xiaoxin.run")||host.endsWith(".xiaoxin.run"))return "https://"+host+"/v1/account";
+        if(host.equals("totokens.cc")||host.endsWith(".totokens.cc"))return "https://"+host+"/v1/usage";
+        return "";
+    }
+    static String amount(String endpoint,JSONObject obj){
+        if(obj.has("error")||obj.has("success")&&!obj.optBoolean("success"))return "未知";
+        Object value=obj.opt("balance");
+        if(endpoint.endsWith("/account")){
+            if(!(value instanceof JSONObject))return "未知";
+            JSONObject b=(JSONObject)value;
+            if(!"USD".equals(b.optString("unit")))return "未知";
+            value=b.opt("wallet");
+        }
+        else if("quota_limited".equals(obj.optString("mode"))||obj.optJSONObject("subscription")!=null)return "未知";
+        if(!(value instanceof Number))return "未知";
+        java.math.BigDecimal n=new java.math.BigDecimal(value.toString());
+        if(n.precision()>24||Math.abs((long)n.scale())>20)return "未知";
+        return "$"+n.stripTrailingZeros().toPlainString();
+    }
+    private static JSONObject balance(JSONObject cfg)throws Exception{
+        JSONObject result=new JSONObject().put("balance","未知");
+        HttpURLConnection c=null;
+        try{
+            String base=read(cfg,"url"),key=read(cfg,"key");
+            if(key.isEmpty()||base.isEmpty())return result;
+            String endpoint=balanceEndpoint(base);
+            if(endpoint.isEmpty()){
+                String host=new URI(base).getHost();
+                if(host!=null&&(host.equalsIgnoreCase("724codes.com")||host.toLowerCase(java.util.Locale.ROOT).endsWith(".724codes.com")))
+                    result.put("reason","未查到公开余额接口");
+                return result;
+            }
+            c=(HttpURLConnection)new URL(endpoint).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setUseCaches(false);
+            c.setRequestProperty("Authorization","Bearer "+key);
+            if(c.getResponseCode()==200)try(InputStream in=c.getInputStream()){
+                result.put("balance",amount(endpoint,new JSONObject(readLimited(in))));
+            }
+        }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+        return result;
+    }
+
     private static HttpResponse post(String endpoint, Map<String, String> headers, String payload) throws IOException {
         HttpURLConnection conn = null;
         try {
@@ -374,6 +428,7 @@ public final class OfficeService {
                 conn.setRequestProperty(h.getKey(), h.getValue());
             }
             byte[] body = payload.getBytes(StandardCharsets.UTF_8);
+            if(body.length>65536)conn.setFixedLengthStreamingMode(body.length);
             OutputStream out = conn.getOutputStream();
             try {
                 out.write(body);
@@ -398,7 +453,7 @@ public final class OfficeService {
         }
     }
 
-    private JSONObject send(String id, String text, String stage, boolean serious, String notebook) throws Exception {
+    private JSONObject send(String id, String text, String stage, boolean serious, String notebook,JSONObject req) throws Exception {
         if (!"host".equals(stage) && !"discuss".equals(stage) && !"summary".equals(stage)) {
             return seat(id, "轮次异常，请重试。", "error");
         }
@@ -425,11 +480,25 @@ public final class OfficeService {
             return seat(id, "未配置 API Key，请到状态页填写后重试。", "error");
         }
 
+        if("gemini".equals(id)&&url.isEmpty()&&!read(req,"photoId").isEmpty()&&"yes".equals(read(req,"vision"))){
+            url="https://generativelanguage.googleapis.com/v1beta/openai";
+            model=model.replaceFirst("^models/","");
+        }
         boolean google = "gemini".equals(id) && url.isEmpty();
         String endpoint = google
                 ? ROUTES.get(id) + escapeDataString(model.replaceFirst("^models/", "")) + ":generateContent"
                 : (url.isEmpty() ? ROUTES.get(id) : url) + "/chat/completions";
 
+        String img=null;
+        String photo=read(req,"photoId");
+        if(!photo.isEmpty()){
+            if("yes".equals(read(req,"vision"))){
+                try { img=images.encode(photo,req.optInt("kb",768)); }
+                catch(Exception | OutOfMemoryError e){return seat(id,"图片读取或压缩失败，请缩小图片或调整压缩上限。","error");}
+            }else{
+                text+="\n本轮仅收到图片说明，不能直接查看图片。"+read(req,"label");
+            }
+        }
         JSONObject payload = new JSONObject();
         if (google) {
             JSONArray parts = new JSONArray();
@@ -446,7 +515,10 @@ public final class OfficeService {
             if (nono) {
                 messages.put(new JSONObject().put("role", "system").put("content", nonoSystem(stage, serious, notebook)));
             }
-            messages.put(new JSONObject().put("role", "user").put("content", text));
+            Object user=text;
+            if(img!=null)user=new JSONArray().put(new JSONObject().put("type","text").put("text",text))
+                .put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url","data:image/jpeg;base64,"+img)));
+            messages.put(new JSONObject().put("role", "user").put("content",user));
             payload.put("messages", messages);
             if ("doubao".equals(id)) {
                 payload.put("thinking", new JSONObject().put("type", "disabled"));
@@ -468,6 +540,8 @@ public final class OfficeService {
             while (true) {
                 HttpResponse res = post(endpoint, headers, payload.toString());
                 String raw = res.body;
+                if(img!=null&&(raw.contains("base64,")||raw.contains(img.substring(0,Math.min(img.length(),48)))))
+                    return seat(id,"接口回传了图片数据，已阻止写入聊天。","error");
                 int status = res.status;
                 if (status < 200 || status >= 300) {
                     if (serious && (status == 400 || status == 422)
